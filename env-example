@@ -1,0 +1,14 @@
+APP_NAME="ai-rag-backend"
+APP_ENV="dev"
+HOST="0.0.0.0"
+PORT=8000
+DATABASE_URL="sqlite:///./rag.db"
+
+RAG_DATA_DIR="/home/patrykkudlik/general-project/ai-rag/data/uploads"
+RAG_CHUNK_SIZE=1200
+RAG_CHUNK_OVERLAP=200
+RAG_MAX_RESULTS=4
+
+OLLAMA_BASE_URL="http://localhost:11434"
+OLLAMA_MODEL="qwen2.5:7b"
+OLLAMA_EMBED_MODEL="nomic-embed-text"

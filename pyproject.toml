@@ -1,0 +1,38 @@
+[project]
+name = "ai-rag-backend"
+version = "0.1.0"
+description = "Backend service for a Retrieval-Augmented Generation (RAG) chat system, providing document ingestion, vector search, and LLM-powered conversational APIs."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+
+authors = [
+  { name = "Patryk Kudlik" }
+]
+
+keywords = [
+  "rag",
+  "ai",
+  "llm",
+  "vector-search",
+  "backend",
+  "chatbot"
+]
+
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent"
+]
+
+dependencies = [
+  # example — adjust to your stack
+  "fastapi",
+  "uvicorn",
+  "pydantic",
+]
+
+[project.urls]
+Homepage = "https://github.com/krudi/ai-rag-backend"
+Repository = "https://github.com/krudi/ai-rag-backend"
