@@ -1,0 +1,67 @@
+name: ${COMPOSE_PROJECT_NAME:-ai-rag-backend}
+
+services:
+  ollama:
+    image: ollama/ollama:${OLLAMA_VERSION:-latest}
+    container_name: ${COMPOSE_PROJECT_NAME:-ai-rag-backend}-ollama
+    ports:
+      - "${OLLAMA_PORT:-11434}:11434"
+    dns:
+      - 1.1.1.1
+      - 8.8.8.8
+    volumes:
+      - ollama-data:/root/.ollama
+    networks:
+      - internal
+    restart: unless-stopped
+    logging:
+      options:
+        max-size: 10m
+        max-file: "3"
+
+  postgres:
+    image: pgvector/pgvector:${POSTGRES_VERSION:-pg17-trixie}
+    container_name: ${COMPOSE_PROJECT_NAME:-ai-rag-backend}-postgres
+    ports:
+      - "${POSTGRES_PORT_HOST:-5432}:5432"
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-postgres}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks:
+      - internal
+    restart: unless-stopped
+    logging:
+      options:
+        max-size: 10m
+        max-file: "3"
+
+  adminer:
+    image: adminer:${ADMINER_VERSION:-latest}
+    container_name: ${COMPOSE_PROJECT_NAME:-ai-rag-backend}-adminer
+    ports:
+      - "${ADMINER_PORT:-8080}:8080"
+    environment:
+      ADMINER_DEFAULT_SERVER: ${ADMINER_DEFAULT_SERVER:-postgres}
+    networks:
+      - internal
+    depends_on:
+      - postgres
+    restart: unless-stopped
+    logging:
+      options:
+        max-size: 10m
+        max-file: "3"
+
+volumes:
+  ollama-data:
+    driver: local
+  postgres-data:
+    driver: local
+
+networks:
+  internal:
+    name: ${COMPOSE_PROJECT_NAME}-network-internal
+    driver: bridge

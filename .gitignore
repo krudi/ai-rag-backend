@@ -3,3 +3,27 @@ __pycache__/
 .venv/
 .env
 rag.db
+data/documents
+.ingestion-jobs-state.json
+
+# Environment files
+*.env
+!.env-*
+
+# OS files
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Compiled artifacts files
+*.com
+*.class
+*.dll
+*.exe
+*.o
+*.so
+
+# Secrets files
+*.der
+*.key
+*.pem

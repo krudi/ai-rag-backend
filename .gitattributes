@@ -1,0 +1,48 @@
+* text=auto eol=lf
+
+# Python backend sources
+*.py            text eol=lf
+*.pyi           text eol=lf
+*.pyx           text eol=lf
+
+# Config and docs
+*.md            text eol=lf
+*.txt           text eol=lf
+*.toml          text eol=lf
+*.ini           text eol=lf
+*.cfg           text eol=lf
+*.json          text eol=lf
+*.yaml          text eol=lf
+*.yml           text eol=lf
+*.env           text eol=lf
+*.env.*         text eol=lf
+*.sql           text eol=lf
+
+# Shell and scripts
+*.sh            text eol=lf
+
+# Binary assets
+*.png           binary
+*.jpg           binary
+*.jpeg          binary
+*.gif           binary
+*.ico           binary
+*.pdf           binary
+
+# Archive/package outputs
+*.zip           binary
+*.tar           binary
+*.gz            binary
+
+# Exclude local/build artifacts from source archives
+.venv/          export-ignore
+__pycache__/    export-ignore
+.pytest_cache/  export-ignore
+.mypy_cache/    export-ignore
+.coverage       export-ignore
+htmlcov/        export-ignore
+.env            export-ignore
+.env.*          export-ignore
+dist/           export-ignore
+build/          export-ignore
+*.log           export-ignore

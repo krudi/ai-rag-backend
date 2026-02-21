@@ -5,10 +5,7 @@ description = "Backend service for a Retrieval-Augmented Generation (RAG) chat s
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
-
-authors = [
-  { name = "Patryk Kudlik" }
-]
+authors = [{ name = "Patryk Kudlik" }]
 
 keywords = [
   "rag",
@@ -18,21 +15,52 @@ keywords = [
   "backend",
   "chatbot"
 ]
-
-classifiers = [
-  "Programming Language :: Python :: 3",
-  "Programming Language :: Python :: 3.11",
-  "License :: OSI Approved :: MIT License",
-  "Operating System :: OS Independent"
-]
-
 dependencies = [
-  # example — adjust to your stack
-  "fastapi",
-  "uvicorn",
-  "pydantic",
+  "fastapi>=0.115.0",
+  "uvicorn[standard]>=0.30.0",
+  "pydantic>=2.8.0",
+  "pydantic-settings>=2.4.0",
+  "llama-index>=0.12.0",
+  "llama-index-vector-stores-postgres>=0.4.0",
+  "llama-index-storage-docstore-postgres>=0.4.0",
+  "llama-index-storage-index-store-postgres>=0.5.0",
+  "llama-index-storage-kvstore-postgres>=0.4.0",
+  "llama-index-retrievers-bm25>=0.6.5",
+  "llama-index-readers-docling>=0.3.0",
+  "fastmcp>=2.10.0",
+  "llama-index-llms-ollama>=0.5.0",
+  "llama-index-embeddings-ollama>=0.5.0",
+  "psycopg[binary]>=3.2.0",
+  "procrastinate>=3.7.0",
+  "langid>=1.1.6",
+  "python-dotenv>=1.0.1",
+  "docling>=2.74.0",
+  "pydantic-ai>=1.22.0",
 ]
 
 [project.urls]
-Homepage = "https://github.com/krudi/ai-rag-backend"
 Repository = "https://github.com/krudi/ai-rag-backend"
+
+[tool.uv]
+package = false
+
+[dependency-groups]
+dev = [
+  "mypy>=1.11.0",
+  "pytest>=8.3.0",
+  "pytest-asyncio>=0.24.0",
+  "ruff>=0.6.0",
+]
+
+[tool.mypy]
+python_version = "3.11"
+warn_unused_configs = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+disallow_untyped_defs = true
+no_implicit_optional = true
+check_untyped_defs = true
+exclude = "(^data/|^\\.venv/)"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
