@@ -4,7 +4,6 @@ __pycache__/
 .env
 rag.db
 data/documents
-.ingestion-jobs-state.json
 
 # Environment files
 *.env

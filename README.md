@@ -11,19 +11,11 @@ Backend service for a Retrieval-Augmented Generation (RAG) chat system, providin
 1. First clone this repository and navigate into your project directory
 2. `cp env-example .env` - copy the **.env** file
 3. Start backend infra (Ollama + PostgreSQL/pgvector): `docker compose up -d`
-    - keep `compose.yaml` (this is the active Compose file used by Docker Compose)
-4. Pull Ollama models (once):
-    1. `docker exec -it ai-rag-backend-ollama ollama pull qwen2.5:3b`
-    2. `docker exec -it ai-rag-backend-ollama ollama pull nomic-embed-text`
-5. `uv sync`: sync dependencies with `uv` (creates `.venv` automatically):
-6. `uv run uvicorn src.main:app --host 0.0.0.0 --port 8000 --reload` - to start the backend
-7. `uv run procrastinate --app=src.ingestion.procrastinate_app:ingestion_app worker` - to process queued ingestion jobs
+4. Set `OPENAI_API_KEY` in `.env`
+5. Install deps: `uv sync`
+6. Start API: `uv run uvicorn src.main:app --host 0.0.0.0 --port 8000 --reload`
 
 ## Documentation
 
-Use the documents below depending on what you need: high-level architecture, or concrete endpoint usage.
-
-- Architecture and stack summary: `SUMMARY.md`
-- Full API usage and curl examples: `API.md`
-
-For day-to-day API calls (`/ingest`, `/query`, `/query/stream`, `/health`), use the examples in `API.md`.
+- Architecture summary: `SUMMARY.md`
+- Endpoint usage and curl examples: `API.md`

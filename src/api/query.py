@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
-import logging
+import re
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from typing import Annotated, Literal
@@ -12,13 +13,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 
 from src.api.auth import VerifiedUserGuard
-from src.api.errors import map_external_service_error
 from src.config import Settings
-from src.dependencies import app_settings, get_rag_pipeline
+from src.dependencies import app_settings
 from src.models.schemas import QueryRequest, QueryResponse, SourceReference
-from src.utils.errors import ExternalServiceError
+from src.query.engine import build_query_engine
 
-logger = logging.getLogger(__name__)
 router = APIRouter()
 
 SettingsDep = Annotated[Settings, Depends(app_settings)]
@@ -34,14 +33,10 @@ class QueryParams:
 
 
 def compact_sources(sources: list[SourceReference]) -> list[SourceReference]:
-    """Trim source payload sent to clients to reduce response size."""
-
     return [source.model_copy(update={"chunk_text": source.snippet}) for source in sources]
 
 
-def normalize_filters(
-    filters: QueryFilters | None,
-) -> dict[str, list[str]] | None:
+def normalize_filters(filters: QueryFilters | None) -> dict[str, list[str]] | None:
     if not filters:
         return None
     return {str(key): list(values) for key, values in filters.items()}
@@ -55,11 +50,44 @@ def resolve_query_params(payload: QueryRequest, settings: Settings) -> QueryPara
     )
 
 
-def query_failed_http_error(message: str) -> HTTPException:
-    return HTTPException(
-        status_code=502,
-        detail={"code": "query_failed", "message": message},
-    )
+def _sources_from_response(response: object, *, top_k: int) -> list[SourceReference]:
+    sources: list[SourceReference] = []
+    for node_with_score in getattr(response, "source_nodes", [])[:top_k]:
+        node = node_with_score.node
+        metadata = dict(node.metadata)
+        headings = metadata.get("headings") or []
+        if isinstance(headings, str):
+            headings = [headings]
+        file_name = str(metadata.get("file_name") or metadata.get("file_path") or "unknown")
+        file_path = str(metadata.get("file_path") or "")
+        chunk_text = node.get_content()
+        citation_path = " > ".join(str(h) for h in headings) if headings else "(root)"
+        citation_index = len(sources) + 1
+        snippet = " ".join(chunk_text.split())
+        if len(snippet) > 280:
+            snippet = snippet[:279] + "..."
+        sources.append(
+            SourceReference(
+                source_id=str(node.node_id),
+                citation_index=citation_index,
+                citation_label=f"{file_name} > {citation_path}",
+                citation_path=citation_path,
+                file_name=file_name,
+                file_path=file_path,
+                headings=[str(h) for h in headings],
+                score=float(node_with_score.get_score() or 0.0),
+                snippet=snippet,
+                chunk_text=chunk_text,
+            )
+        )
+    return sources
+
+
+def _append_citations_if_missing(answer: str, sources: list[SourceReference], top_k: int) -> str:
+    if not answer or not sources or re.search(r"\[\d+\]", answer):
+        return answer
+    citations = " ".join(f"[{idx}]" for idx in range(1, min(len(sources), top_k) + 1))
+    return f"{answer}\n\nSources: {citations}"
 
 
 @router.post("/query", response_model=QueryResponse)
@@ -68,30 +96,24 @@ async def query_documents(
     _auth: VerifiedUserGuard,
     settings: SettingsDep,
 ) -> QueryResponse:
-    """Run retrieval and generation for a user question."""
-
-    pipeline = get_rag_pipeline()
     params = resolve_query_params(payload, settings)
+    namespace = f"{settings.redis_namespace}:{params.collection_name}"
     try:
-        answer, sources = await pipeline.answer(
-            question=payload.question,
-            top_k=params.top_k,
-            chat_history=payload.chat_history,
-            filters=params.filters,
-            collection_name=params.collection_name,
+        engine = build_query_engine(
+            similarity_top_k=params.top_k,
+            table_name=params.collection_name,
+            redis_namespace=namespace,
         )
-    except ExternalServiceError as exc:
-        logger.exception("Query pipeline dependency failure")
-        raise map_external_service_error(exc) from exc
+        response = await asyncio.to_thread(engine.query, payload.question)
     except Exception as exc:
-        logger.exception("Query pipeline failed")
-        raise query_failed_http_error("Failed to generate answer") from exc
-    compacted_sources = compact_sources(sources)
-    return QueryResponse(
-        answer=answer,
-        sources=compacted_sources,
-        collection_name=params.collection_name,
-    )
+        raise HTTPException(
+            status_code=502,
+            detail={"code": "query_failed", "message": f"Failed to generate answer: {exc}"},
+        ) from exc
+
+    answer = _append_citations_if_missing(str(response).strip(), _sources_from_response(response, top_k=params.top_k), params.top_k)
+    sources = compact_sources(_sources_from_response(response, top_k=params.top_k))
+    return QueryResponse(answer=answer, sources=sources, collection_name=params.collection_name)
 
 
 @router.post("/query/stream")
@@ -100,44 +122,28 @@ async def query_documents_stream(
     _auth: VerifiedUserGuard,
     settings: SettingsDep,
 ) -> StreamingResponse:
-    """Run retrieval/generation and stream token deltas over SSE."""
-
-    pipeline = get_rag_pipeline()
     params = resolve_query_params(payload, settings)
-
+    namespace = f"{settings.redis_namespace}:{params.collection_name}"
     try:
-        sources, stream = await pipeline.answer_stream(
-            question=payload.question,
-            top_k=params.top_k,
-            chat_history=payload.chat_history,
-            filters=params.filters,
-            collection_name=params.collection_name,
+        engine = build_query_engine(
+            similarity_top_k=params.top_k,
+            table_name=params.collection_name,
+            redis_namespace=namespace,
         )
-    except ExternalServiceError as exc:
-        logger.exception("Query stream dependency failure")
-        raise map_external_service_error(exc) from exc
+        response = await asyncio.to_thread(engine.query, payload.question)
     except Exception as exc:
-        logger.exception("Query stream pipeline failed")
-        raise query_failed_http_error("Failed to generate answer stream") from exc
-    compacted_sources = compact_sources(sources)
+        raise HTTPException(
+            status_code=502,
+            detail={"code": "query_failed", "message": f"Failed to generate answer: {exc}"},
+        ) from exc
+
+    answer = str(response).strip()
+    full_sources = _sources_from_response(response, top_k=params.top_k)
+    answer = _append_citations_if_missing(answer, full_sources, params.top_k)
+    compacted_sources = compact_sources(full_sources)
 
     async def _event_stream() -> AsyncIterator[str]:
-        chunks: list[str] = []
-        try:
-            async for piece in stream:
-                chunks.append(piece)
-                yield f"event: token\ndata: {json.dumps({'delta': piece}, ensure_ascii=True)}\n\n"
-        except ExternalServiceError as exc:
-            payload_error = {
-                "code": "dependency_error",
-                "service": exc.service,
-                "operation": exc.operation,
-                "message": exc.message,
-            }
-            yield f"event: error\ndata: {json.dumps(payload_error, ensure_ascii=True)}\n\n"
-            return
-
-        answer = "".join(chunks).strip()
+        yield f"event: token\ndata: {json.dumps({'delta': answer}, ensure_ascii=True)}\n\n"
         final_payload = {
             "answer": answer,
             "sources": [source.model_dump(mode="json") for source in compacted_sources],
