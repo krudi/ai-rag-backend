@@ -40,6 +40,10 @@ class Retriever:
             max_size=cache_max_size,
             ttl_seconds=cache_ttl_seconds,
         )
+        self._bm25_cache: TTLCache[tuple[str, int, str], BM25Retriever] = TTLCache(
+            max_size=max(1, min(cache_max_size, 128)),
+            ttl_seconds=cache_ttl_seconds,
+        )
 
     async def retrieve(
         self,
@@ -58,40 +62,63 @@ class Retriever:
         if cached_hits is not None:
             return cached_hits
 
-        index = self.vector_store.get_index(target_collection or None)
-        metadata_filters = self._metadata_filters(filters)
+        nodes = self._retrieve_nodes(
+            normalized_query=normalized_query,
+            top_k=top_k,
+            filters=filters,
+            normalized_filters=normalized_filters,
+            collection_name=target_collection or None,
+        )
+        hits = self._nodes_to_hits(nodes)
+        self._search_cache.set(cache_key, hits)
+        return hits
 
+    def _retrieve_nodes(
+        self,
+        *,
+        normalized_query: str,
+        top_k: int,
+        filters: dict[str, list[str]] | None,
+        normalized_filters: str,
+        collection_name: str | None,
+    ) -> list[NodeWithScore]:
+        index = self.vector_store.get_index(collection_name)
+        metadata_filters = self._metadata_filters(filters)
         candidate_k = max(top_k, self.bm25_top_k)
         vector_retriever = index.as_retriever(
             similarity_top_k=candidate_k,
             filters=metadata_filters,
         )
+        if not self.hybrid_enabled:
+            return vector_retriever.retrieve(normalized_query)
 
-        nodes: list[NodeWithScore]
-        if self.hybrid_enabled:
-            storage_context = self.vector_store.get_storage_context(target_collection or None)
-            try:
+        storage_context = self.vector_store.get_storage_context(collection_name)
+        try:
+            bm25_key = ((collection_name or "").strip(), candidate_k, normalized_filters)
+            bm25_retriever = self._bm25_cache.get(bm25_key)
+            if bm25_retriever is None:
                 bm25_retriever = BM25Retriever.from_defaults(
                     docstore=storage_context.docstore,
                     similarity_top_k=candidate_k,
                     skip_stemming=True,
                     filters=metadata_filters,
                 )
-                fusion = QueryFusionRetriever(
-                    retrievers=[vector_retriever, bm25_retriever],
-                    llm=None,
-                    mode=FUSION_MODES.RECIPROCAL_RANK,
-                    similarity_top_k=candidate_k,
-                    num_queries=1,
-                    use_async=False,
-                )
-                nodes = fusion.retrieve(normalized_query)
-            except ValueError as exc:
-                logger.warning("BM25 unavailable for query '%s', using vector-only: %s", normalized_query, exc)
-                nodes = vector_retriever.retrieve(normalized_query)
-        else:
-            nodes = vector_retriever.retrieve(normalized_query)
+                self._bm25_cache.set(bm25_key, bm25_retriever)
+            fusion = QueryFusionRetriever(
+                retrievers=[vector_retriever, bm25_retriever],
+                llm=None,
+                mode=FUSION_MODES.RECIPROCAL_RANK,
+                similarity_top_k=candidate_k,
+                num_queries=1,
+                use_async=False,
+            )
+            return fusion.retrieve(normalized_query)
+        except ValueError as exc:
+            logger.warning("BM25 unavailable for query '%s', using vector-only: %s", normalized_query, exc)
+            return vector_retriever.retrieve(normalized_query)
 
+    @staticmethod
+    def _nodes_to_hits(nodes: list[NodeWithScore]) -> list[dict]:
         hits: list[dict] = []
         for node_with_score in nodes:
             node = node_with_score.node
@@ -105,7 +132,6 @@ class Retriever:
                     "payload": payload,
                 }
             )
-        self._search_cache.set(cache_key, hits)
         return hits
 
     @staticmethod
@@ -129,7 +155,7 @@ class Retriever:
             "file_paths": "file_path",
             "headings": "headings",
         }
-        conditions: list[MetadataFilter] = []
+        conditions: list[MetadataFilter | MetadataFilters] = []
         for key, metadata_key in mapped.items():
             values = [item.strip() for item in filters.get(key, []) if item.strip()]
             if not values:

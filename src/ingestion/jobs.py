@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Literal
+from typing import cast
 from uuid import uuid4
 
 from psycopg.errors import DuplicateObject
@@ -21,10 +21,9 @@ from src.ingestion.job_store import (
     list_jobs,
 )
 from src.ingestion.procrastinate_app import ingestion_app, process_ingest_job
-from src.models.schemas import IngestJobStatusResponse
+from src.models.schemas import IngestJobStatus, IngestJobStatusResponse
 from src.utils.errors import ExternalServiceError
 
-JobStatus = Literal["queued", "running", "completed", "failed"]
 logger = logging.getLogger(__name__)
 
 
@@ -33,7 +32,7 @@ class IngestJobState:
     job_id: str
     folder_path: str
     collection_name: str
-    status: JobStatus = "queued"
+    status: IngestJobStatus = "queued"
     progress_message: str = "Queued"
     created_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
 
@@ -134,7 +133,7 @@ class IngestionJobManager:
             job_id=state.job_id,
             folder_path=state.folder_path,
             collection_name=state.collection_name,
-            status=state.status,  # type: ignore[arg-type]
+            status=cast(IngestJobStatus, state.status),
             progress_message=state.progress_message,
             created_at=state.created_at,
         )
@@ -143,7 +142,7 @@ class IngestionJobManager:
     def _stored_to_response(state: StoredJob) -> IngestJobStatusResponse:
         return IngestJobStatusResponse(
             job_id=state.job_id,
-            status=state.status,  # type: ignore[arg-type]
+            status=cast(IngestJobStatus, state.status),
             progress_message=state.progress_message,
             created_at=state.created_at,
             collection_name=state.collection_name,

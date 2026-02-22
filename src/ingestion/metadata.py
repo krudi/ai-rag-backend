@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import langid
+import langid  # type: ignore[import-untyped]
 from pydantic import BaseModel, Field
 from pydantic_ai import Agent
 from pydantic_ai.models.openai import OpenAIChatModel

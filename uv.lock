@@ -43,9 +43,9 @@ name = "ai-rag-backend"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
+    { name = "cachetools" },
     { name = "docling" },
     { name = "fastapi" },
-    { name = "fastmcp" },
     { name = "langid" },
     { name = "llama-index" },
     { name = "llama-index-embeddings-ollama" },
@@ -61,6 +61,7 @@ dependencies = [
     { name = "pydantic" },
     { name = "pydantic-ai" },
     { name = "pydantic-settings" },
+    { name = "pyjwt", extra = ["crypto"] },
     { name = "python-dotenv" },
     { name = "uvicorn", extra = ["standard"] },
 ]
@@ -75,9 +76,9 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "cachetools", specifier = ">=5.5.0" },
     { name = "docling", specifier = ">=2.74.0" },
     { name = "fastapi", specifier = ">=0.115.0" },
-    { name = "fastmcp", specifier = ">=2.10.0" },
     { name = "langid", specifier = ">=1.1.6" },
     { name = "llama-index", specifier = ">=0.12.0" },
     { name = "llama-index-embeddings-ollama", specifier = ">=0.5.0" },
@@ -93,6 +94,7 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.8.0" },
     { name = "pydantic-ai", specifier = ">=1.22.0" },
     { name = "pydantic-settings", specifier = ">=2.4.0" },
+    { name = "pyjwt", extras = ["crypto"], specifier = ">=2.10.1" },
     { name = "python-dotenv", specifier = ">=1.0.1" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.30.0" },
 ]

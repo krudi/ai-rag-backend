@@ -11,6 +11,7 @@ from psycopg import AsyncConnection
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src.config import get_settings
 from src.dependencies import get_vector_store
+from src.utils.sql import safe_identifier
 
 
 async def main() -> None:
@@ -18,12 +19,16 @@ async def main() -> None:
     await store.reset_collection()
     await store.close()
     settings = get_settings()
+    schema = safe_identifier(settings.postgres_schema)
+    ingestion_state_table = safe_identifier(settings.ingestion_state_table)
+    qualified_state_table = f"{schema}.{ingestion_state_table}"
+    qualified_jobs_table = f"{schema}.ingest_jobs"
 
     async with await AsyncConnection.connect(settings.postgres_dsn) as conn:
         async with conn.cursor() as cur:
             await cur.execute(
                 f"""
-                CREATE TABLE IF NOT EXISTS {settings.postgres_schema}.{settings.ingestion_state_table} (
+                CREATE TABLE IF NOT EXISTS {qualified_state_table} (
                     collection_name TEXT NOT NULL,
                     file_path TEXT NOT NULL,
                     file_hash TEXT NOT NULL,
@@ -34,13 +39,13 @@ async def main() -> None:
             )
             table_candidates = [
                 (
-                    f"{settings.postgres_schema}.ingest_jobs",
-                    f"DELETE FROM {settings.postgres_schema}.ingest_jobs",
+                    qualified_jobs_table,
+                    f"DELETE FROM {qualified_jobs_table}",
                     None,
                 ),
                 (
-                    f"{settings.postgres_schema}.{settings.ingestion_state_table}",
-                    f"DELETE FROM {settings.postgres_schema}.{settings.ingestion_state_table}",
+                    qualified_state_table,
+                    f"DELETE FROM {qualified_state_table}",
                     None,
                 ),
                 (

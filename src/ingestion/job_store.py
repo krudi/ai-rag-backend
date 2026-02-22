@@ -10,6 +10,7 @@ from psycopg.rows import dict_row
 
 from src.config import Settings
 from src.models.schemas import IngestResponse
+from src.utils.sql import safe_identifier
 
 
 @dataclass(slots=True)
@@ -24,9 +25,15 @@ class StoredJob:
     error: str | None
 
 
+def _jobs_table(settings: Settings) -> str:
+    schema = safe_identifier(settings.postgres_schema)
+    return f"{schema}.ingest_jobs"
+
+
 async def ensure_jobs_table(settings: Settings) -> None:
+    table = _jobs_table(settings)
     sql = f"""
-    CREATE TABLE IF NOT EXISTS {settings.postgres_schema}.ingest_jobs (
+    CREATE TABLE IF NOT EXISTS {table} (
         job_id TEXT PRIMARY KEY,
         folder_path TEXT NOT NULL,
         collection_name TEXT NOT NULL,
@@ -39,10 +46,10 @@ async def ensure_jobs_table(settings: Settings) -> None:
     );
 
     CREATE INDEX IF NOT EXISTS idx_ingest_jobs_status
-        ON {settings.postgres_schema}.ingest_jobs (status);
+        ON {table} (status);
 
     CREATE INDEX IF NOT EXISTS idx_ingest_jobs_created_at
-        ON {settings.postgres_schema}.ingest_jobs (created_at DESC);
+        ON {table} (created_at DESC);
     """
     async with await AsyncConnection.connect(settings.postgres_dsn) as conn:
         async with conn.cursor() as cur:
@@ -53,9 +60,10 @@ async def ensure_jobs_table(settings: Settings) -> None:
 async def find_active_job(
     settings: Settings, folder_path: str, collection_name: str
 ) -> StoredJob | None:
+    table = _jobs_table(settings)
     sql = f"""
     SELECT job_id, folder_path, collection_name, status, progress_message, created_at::text, result_json::text, error
-    FROM {settings.postgres_schema}.ingest_jobs
+    FROM {table}
     WHERE folder_path = %s
       AND collection_name = %s
       AND status IN ('queued', 'running')
@@ -74,8 +82,9 @@ async def find_active_job(
 async def insert_job(
     settings: Settings, job_id: str, folder_path: str, collection_name: str
 ) -> StoredJob:
+    table = _jobs_table(settings)
     sql = f"""
-    INSERT INTO {settings.postgres_schema}.ingest_jobs
+    INSERT INTO {table}
         (job_id, folder_path, collection_name, status, progress_message)
     VALUES (%s, %s, %s, 'queued', 'Queued')
     RETURNING job_id, folder_path, collection_name, status, progress_message, created_at::text, result_json::text, error
@@ -90,9 +99,10 @@ async def insert_job(
 
 
 async def get_job(settings: Settings, job_id: str) -> StoredJob | None:
+    table = _jobs_table(settings)
     sql = f"""
     SELECT job_id, folder_path, collection_name, status, progress_message, created_at::text, result_json::text, error
-    FROM {settings.postgres_schema}.ingest_jobs
+    FROM {table}
     WHERE job_id = %s
     """
     async with await AsyncConnection.connect(settings.postgres_dsn, row_factory=dict_row) as conn:
@@ -105,9 +115,10 @@ async def get_job(settings: Settings, job_id: str) -> StoredJob | None:
 
 
 async def list_jobs(settings: Settings, limit: int) -> list[StoredJob]:
+    table = _jobs_table(settings)
     sql = f"""
     SELECT job_id, folder_path, collection_name, status, progress_message, created_at::text, result_json::text, error
-    FROM {settings.postgres_schema}.ingest_jobs
+    FROM {table}
     ORDER BY created_at DESC
     LIMIT %s
     """
@@ -119,8 +130,9 @@ async def list_jobs(settings: Settings, limit: int) -> list[StoredJob]:
 
 
 async def cancel_job(settings: Settings, job_id: str) -> bool:
+    table = _jobs_table(settings)
     sql = f"""
-    UPDATE {settings.postgres_schema}.ingest_jobs
+    UPDATE {table}
     SET status = 'failed',
         progress_message = 'Cancelled',
         error = 'Cancelled by user',
@@ -137,8 +149,9 @@ async def cancel_job(settings: Settings, job_id: str) -> bool:
 
 
 async def mark_job_running(settings: Settings, job_id: str) -> bool:
+    table = _jobs_table(settings)
     sql = f"""
-    UPDATE {settings.postgres_schema}.ingest_jobs
+    UPDATE {table}
     SET status = 'running',
         progress_message = 'Running ingestion',
         updated_at = NOW()
@@ -154,8 +167,9 @@ async def mark_job_running(settings: Settings, job_id: str) -> bool:
 
 
 async def update_job_progress(settings: Settings, job_id: str, message: str) -> None:
+    table = _jobs_table(settings)
     sql = f"""
-    UPDATE {settings.postgres_schema}.ingest_jobs
+    UPDATE {table}
     SET progress_message = %s,
         updated_at = NOW()
     WHERE job_id = %s
@@ -167,35 +181,43 @@ async def update_job_progress(settings: Settings, job_id: str, message: str) -> 
         await conn.commit()
 
 
-async def mark_job_completed(settings: Settings, job_id: str, result: IngestResponse) -> None:
+async def mark_job_completed(settings: Settings, job_id: str, result: IngestResponse) -> bool:
+    table = _jobs_table(settings)
     sql = f"""
-    UPDATE {settings.postgres_schema}.ingest_jobs
+    UPDATE {table}
     SET status = 'completed',
         progress_message = 'Completed',
         error = NULL,
         result_json = %s::jsonb,
         updated_at = NOW()
     WHERE job_id = %s
+      AND status = 'running'
     """
     async with await AsyncConnection.connect(settings.postgres_dsn) as conn:
         async with conn.cursor() as cur:
             await cur.execute(sql, (result.model_dump_json(), job_id))
+            updated = cur.rowcount > 0
         await conn.commit()
+    return updated
 
 
-async def mark_job_failed(settings: Settings, job_id: str, error: str) -> None:
+async def mark_job_failed(settings: Settings, job_id: str, error: str) -> bool:
+    table = _jobs_table(settings)
     sql = f"""
-    UPDATE {settings.postgres_schema}.ingest_jobs
+    UPDATE {table}
     SET status = 'failed',
         progress_message = 'Failed',
         error = %s,
         updated_at = NOW()
     WHERE job_id = %s
+      AND status = 'running'
     """
     async with await AsyncConnection.connect(settings.postgres_dsn) as conn:
         async with conn.cursor() as cur:
             await cur.execute(sql, (error, job_id))
+            updated = cur.rowcount > 0
         await conn.commit()
+    return updated
 
 
 def _row_to_job(row: dict[str, object]) -> StoredJob:

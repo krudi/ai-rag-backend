@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import inspect
-import re
 from collections.abc import Iterable
 
 from llama_index.core import StorageContext, VectorStoreIndex
@@ -14,6 +13,8 @@ from llama_index.storage.index_store.postgres import PostgresIndexStore
 from llama_index.storage.kvstore.postgres import PostgresKVStore
 from llama_index.vector_stores.postgres import PGVectorStore
 from psycopg import AsyncConnection
+
+from src.utils.sql import safe_identifier
 
 
 class PostgresVectorStore:
@@ -36,7 +37,7 @@ class PostgresVectorStore:
         self.database = database
         self.user = user
         self.password = password
-        self.schema_name = schema_name
+        self.schema_name = safe_identifier(schema_name)
         self.table_name = table_name
         self.embed_dim = embed_dim
         self.embed_model = embed_model
@@ -70,7 +71,7 @@ class PostgresVectorStore:
         async with await AsyncConnection.connect(self._dsn) as conn:
             async with conn.cursor() as cur:
                 for current_table in tables:
-                    qualified_name = f"{self.schema_name}.{current_table}"
+                    qualified_name = self._qualified_table(current_table)
                     await cur.execute("SELECT to_regclass(%s)", (qualified_name,))
                     row = await cur.fetchone()
                     if row and row[0]:
@@ -127,17 +128,12 @@ class PostgresVectorStore:
     def _dsn(self) -> str:
         return f"postgresql://{self.user}:{self.password}@{self.host}:{self.port}/{self.database}"
 
-    @staticmethod
-    def _safe_identifier(value: str) -> str:
-        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", value):
-            raise ValueError(
-                f"Invalid SQL identifier '{value}'. Use only letters, digits, and underscore."
-            )
-        return value
-
     def _collection_table(self, collection_name: str | None = None) -> str:
         table = (collection_name or "").strip() or self.table_name
-        return self._safe_identifier(table)
+        return safe_identifier(table)
+
+    def _qualified_table(self, table: str) -> str:
+        return f"{self.schema_name}.{safe_identifier(table)}"
 
     @staticmethod
     def _docstore_table(table: str) -> str:

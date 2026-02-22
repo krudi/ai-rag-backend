@@ -16,7 +16,9 @@ class Settings(BaseSettings):
     port: int = Field(default=8000)
     log_level: str = Field(default="INFO")
     cors_origins: str = Field(default="http://localhost:3000", alias="CORS_ORIGINS")
-    backend_api_key: str | None = Field(default=None, alias="BACKEND_API_KEY")
+    auth_jwks_url: str = Field(default="http://localhost:3000/api/auth/jwks", alias="AUTH_JWKS_URL")
+    auth_issuer: str = Field(default="http://localhost:3000", alias="AUTH_ISSUER")
+    auth_audience: str = Field(default="http://localhost:3000", alias="AUTH_AUDIENCE")
 
     ollama_base_url: str = Field(default="http://localhost:11434", alias="OLLAMA_BASE_URL")
     ollama_model: str = Field(default="qwen2.5:3b", alias="OLLAMA_MODEL")

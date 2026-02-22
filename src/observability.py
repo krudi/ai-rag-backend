@@ -32,14 +32,9 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
     ) -> Response:
         request_id = request.headers.get("x-request-id") or str(uuid.uuid4())
         token = request_id_ctx.set(request_id)
-        response: Response | None = None
         try:
             response = await call_next(request)
-        except Exception:
-            raise
         finally:
             request_id_ctx.reset(token)
-        if response is None:
-            raise RuntimeError("No response produced by downstream middleware")
         response.headers["x-request-id"] = request_id
         return response

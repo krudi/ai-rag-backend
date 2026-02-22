@@ -18,7 +18,6 @@ Backend service for a Retrieval-Augmented Generation (RAG) chat system, providin
 5. `uv sync`: sync dependencies with `uv` (creates `.venv` automatically):
 6. `uv run uvicorn src.main:app --host 0.0.0.0 --port 8000 --reload` - to start the backend
 7. `uv run procrastinate --app=src.ingestion.procrastinate_app:ingestion_app worker` - to process queued ingestion jobs
-8. `uv run fastmcp run src/mcp/server.py:mcp --transport http --host 0.0.0.0 --port 8001` - to expose MCP tool `search_naue_knowledge`
 
 ## Documentation
 

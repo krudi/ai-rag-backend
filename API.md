@@ -2,6 +2,9 @@
 
 This file contains practical API usage for ingestion, querying, health, reset, and local quality checks.
 
+All protected endpoints require `Authorization: Bearer <BETTER_AUTH_JWT>`.
+You can retrieve this token from your frontend Better Auth server via `GET /api/auth/token`.
+
 ## Ingest knowledge files
 
 Store `.md`, `.markdown`, and `.pdf` files in `data/documents/`, then ingest:
@@ -9,7 +12,7 @@ Store `.md`, `.markdown`, and `.pdf` files in `data/documents/`, then ingest:
 ```bash
 curl -X POST http://localhost:8000/ingest \
   -H "Content-Type: application/json" \
-  -H "X-API-Key: <BACKEND_API_KEY-if-configured>" \
+  -H "Authorization: Bearer <BETTER_AUTH_JWT>" \
   -d '{"folder_path":"./data/documents"}'
 ```
 
@@ -17,14 +20,14 @@ curl -X POST http://localhost:8000/ingest \
 
 ```bash
 curl http://localhost:8000/ingest/<job_id> \
-  -H "X-API-Key: <BACKEND_API_KEY-if-configured>"
+  -H "Authorization: Bearer <BETTER_AUTH_JWT>"
 ```
 
 List recent jobs:
 
 ```bash
 curl http://localhost:8000/ingest \
-  -H "X-API-Key: <BACKEND_API_KEY-if-configured>"
+  -H "Authorization: Bearer <BETTER_AUTH_JWT>"
 ```
 
 If you submit the same `folder_path` while a job is already queued/running, the API reuses the existing job and returns `reused_existing_job=true`.
@@ -33,7 +36,7 @@ Cancel a running job:
 
 ```bash
 curl -X POST http://localhost:8000/ingest/<job_id>/cancel \
-  -H "X-API-Key: <BACKEND_API_KEY-if-configured>"
+  -H "Authorization: Bearer <BETTER_AUTH_JWT>"
 ```
 
 Ingestion is incremental:
@@ -48,7 +51,7 @@ Ingest a single PDF (base64 payload):
 ```bash
 curl -X POST http://localhost:8000/ingest/pdf \
   -H "Content-Type: application/json" \
-  -H "X-API-Key: <BACKEND_API_KEY-if-configured>" \
+  -H "Authorization: Bearer <BETTER_AUTH_JWT>" \
   -d '{"file_name":"manual.pdf","file_content_base64":"<BASE64_BYTES>"}'
 ```
 
@@ -61,7 +64,7 @@ Use these endpoints for synchronous and streaming QA over the indexed corpus, wi
 ```bash
 curl -X POST http://localhost:8000/query \
   -H "Content-Type: application/json" \
-  -H "X-API-Key: <BACKEND_API_KEY-if-configured>" \
+  -H "Authorization: Bearer <BETTER_AUTH_JWT>" \
   -d '{"question":"How old is Patryk?","top_k":5,"filters":{"file_names":["notes.md"]}}'
 ```
 
@@ -70,7 +73,7 @@ With explicit chat history:
 ```bash
 curl -X POST http://localhost:8000/query \
   -H "Content-Type: application/json" \
-  -H "X-API-Key: <BACKEND_API_KEY-if-configured>" \
+  -H "Authorization: Bearer <BETTER_AUTH_JWT>" \
   -d '{"question":"And what is his role?","chat_history":[{"role":"user","content":"How old is Patryk?"},{"role":"assistant","content":"Patryk is 26 years old."}]}'
 ```
 
@@ -79,7 +82,7 @@ With chat history passed explicitly (OpenAI-style stateless requests):
 ```bash
 curl -X POST http://localhost:8000/query \
   -H "Content-Type: application/json" \
-  -H "X-API-Key: <BACKEND_API_KEY-if-configured>" \
+  -H "Authorization: Bearer <BETTER_AUTH_JWT>" \
   -d '{"question":"Follow-up message","chat_history":[{"role":"user","content":"First message"},{"role":"assistant","content":"First answer"}]}'
 ```
 
@@ -88,7 +91,7 @@ Streaming query (SSE):
 ```bash
 curl -N -X POST http://localhost:8000/query/stream \
   -H "Content-Type: application/json" \
-  -H "X-API-Key: <BACKEND_API_KEY-if-configured>" \
+  -H "Authorization: Bearer <BETTER_AUTH_JWT>" \
   -d '{"question":"Stream this answer","chat_history":[{"role":"user","content":"Earlier question"},{"role":"assistant","content":"Earlier answer"}]}'
 ```
 

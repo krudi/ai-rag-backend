@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Literal, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from src.api.auth import BackendApiKeyGuard
+from src.api.auth import VerifiedUserGuard
+from src.api.errors import map_external_service_error
 from src.config import Settings
 from src.dependencies import (
     app_settings,
@@ -26,28 +27,13 @@ from src.utils.errors import ExternalServiceError
 router = APIRouter()
 
 SettingsDep = Annotated[Settings, Depends(app_settings)]
-
-
-def map_service_error(exc: ExternalServiceError) -> HTTPException:
-    """Map service-layer failures to API HTTP errors."""
-
-    status_code = 503 if exc.retryable else 502
-    return HTTPException(
-        status_code=status_code,
-        detail={
-            "code": "dependency_error",
-            "service": exc.service,
-            "operation": exc.operation,
-            "message": exc.message,
-            "retryable": exc.retryable,
-        },
-    )
+IngestCreatedState = Literal["queued", "running"]
 
 
 @router.post("/ingest", response_model=IngestJobCreatedResponse)
 async def ingest_documents(
     payload: IngestRequest,
-    _auth: BackendApiKeyGuard,
+    _auth: VerifiedUserGuard,
     settings: SettingsDep,
 ) -> IngestJobCreatedResponse:
     """Queue an asynchronous ingestion job and return its id."""
@@ -60,10 +46,15 @@ async def ingest_documents(
             collection_name=target_collection,
         )
     except ExternalServiceError as exc:
-        raise map_service_error(exc) from exc
+        raise map_external_service_error(exc) from exc
+    if job.status not in {"queued", "running"}:
+        raise HTTPException(
+            status_code=500,
+            detail={"code": "invalid_job_state", "message": f"Unexpected ingest job state: {job.status}"},
+        )
     return IngestJobCreatedResponse(
         job_id=job.job_id,
-        status=job.status,
+        status=cast(IngestCreatedState, job.status),
         reused_existing_job=reused,
         collection_name=job.collection_name,
     )
@@ -72,7 +63,7 @@ async def ingest_documents(
 @router.post("/ingest/pdf", response_model=PdfIngestResponse)
 async def ingest_pdf(
     payload: PdfIngestRequest,
-    _auth: BackendApiKeyGuard,
+    _auth: VerifiedUserGuard,
     settings: SettingsDep,
 ) -> PdfIngestResponse:
     """Ingest a single PDF payload into vector index."""
@@ -85,7 +76,7 @@ async def ingest_pdf(
             collection_name=settings.collection_name,
         )
     except ExternalServiceError as exc:
-        raise map_service_error(exc) from exc
+        raise map_external_service_error(exc) from exc
     except ValueError as exc:
         raise HTTPException(
             status_code=422,
@@ -96,7 +87,7 @@ async def ingest_pdf(
 @router.get("/ingest/{job_id}", response_model=IngestJobStatusResponse)
 async def get_ingest_job_status(
     job_id: str,
-    _auth: BackendApiKeyGuard,
+    _auth: VerifiedUserGuard,
 ) -> IngestJobStatusResponse:
     """Get ingestion job status/result."""
 
@@ -111,7 +102,7 @@ async def get_ingest_job_status(
 
 @router.get("/ingest", response_model=list[IngestJobStatusResponse])
 async def list_ingest_jobs(
-    _auth: BackendApiKeyGuard,
+    _auth: VerifiedUserGuard,
     limit: int = Query(default=20, ge=1, le=100),
 ) -> list[IngestJobStatusResponse]:
     """List recent ingestion jobs."""
@@ -123,7 +114,7 @@ async def list_ingest_jobs(
 @router.post("/ingest/{job_id}/cancel", response_model=HealthResponse)
 async def cancel_ingest_job(
     job_id: str,
-    _auth: BackendApiKeyGuard,
+    _auth: VerifiedUserGuard,
 ) -> HealthResponse:
     """Cancel queued/running ingestion job."""
 

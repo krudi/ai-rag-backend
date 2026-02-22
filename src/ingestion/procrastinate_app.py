@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from typing import Any
 
 import procrastinate
 
@@ -18,6 +19,7 @@ from src.ingestion.job_store import (
 from src.ingestion.service import IngestionService
 
 logger = logging.getLogger(__name__)
+_background_tasks: set[asyncio.Task[Any]] = set()
 
 settings = get_settings()
 ingestion_app = procrastinate.App(
@@ -56,17 +58,24 @@ async def process_ingest_job(job_id: str, folder_path: str, collection_name: str
 
     service = _build_service(run_settings)
     try:
+        def _on_progress(message: str) -> None:
+            task = asyncio.create_task(update_job_progress(run_settings, job_id, message))
+            _background_tasks.add(task)
+            task.add_done_callback(_background_tasks.discard)
+
         result = await service.ingest_folder(
             folder_path,
-            progress=lambda message: asyncio.create_task(
-                update_job_progress(run_settings, job_id, message)
-            ),
+            progress=_on_progress,
             collection_name=collection_name,
         )
-        await mark_job_completed(run_settings, job_id, result)
+        was_completed = await mark_job_completed(run_settings, job_id, result)
+        if not was_completed:
+            logger.warning("Skipped completion update for non-running job: job_id=%s", job_id)
     except Exception as exc:
         logger.exception("Ingestion job failed: job_id=%s", job_id)
-        await mark_job_failed(run_settings, job_id, str(exc))
+        was_failed = await mark_job_failed(run_settings, job_id, str(exc))
+        if not was_failed:
+            logger.warning("Skipped failure update for non-running job: job_id=%s", job_id)
         raise
     finally:
         await service.vector_store.close()

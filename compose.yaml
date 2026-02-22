@@ -55,10 +55,47 @@ services:
         max-size: 10m
         max-file: "3"
 
+  redis:
+    image: redis:${REDIS_VERSION:-7-alpine}
+    container_name: ${COMPOSE_PROJECT_NAME:-ai-rag-backend}-redis
+    ports:
+      - "${REDIS_PORT_HOST:-6379}:6379"
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    networks:
+      - internal
+    restart: unless-stopped
+    logging:
+      options:
+        max-size: 10m
+        max-file: "3"
+
+  redisinsight:
+    image: redis/redisinsight:${REDIS_INSIGHT_VERSION:-latest}
+    container_name: ${COMPOSE_PROJECT_NAME:-ai-rag-backend}-redisinsight
+    ports:
+      - "${REDIS_INSIGHT_PORT:-5540}:5540"
+    volumes:
+      - redisinsight-data:/data
+    networks:
+      - internal
+    depends_on:
+      - redis
+    restart: unless-stopped
+    logging:
+      options:
+        max-size: 10m
+        max-file: "3"
+
 volumes:
   ollama-data:
     driver: local
   postgres-data:
+    driver: local
+  redis-data:
+    driver: local
+  redisinsight-data:
     driver: local
 
 networks:

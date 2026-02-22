@@ -7,6 +7,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+IngestJobStatus = Literal["queued", "running", "completed", "failed"]
+
 
 class IngestRequest(BaseModel):
     """Request for ingesting supported documents from a folder."""
@@ -42,7 +44,7 @@ class IngestJobStatusResponse(BaseModel):
     """Background ingest status."""
 
     job_id: str
-    status: Literal["queued", "running", "completed", "failed"]
+    status: IngestJobStatus
     progress_message: str
     created_at: str | None = None
     collection_name: str | None = None
@@ -121,7 +123,7 @@ class DependencyStatus(BaseModel):
 
 
 class PostgresStatus(DependencyStatus):
-    schema: str
+    schema_name: str = Field(alias="schema", serialization_alias="schema")
     table: str
 
 

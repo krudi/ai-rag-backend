@@ -1,16 +1,15 @@
 # AI RAG Backend Summary
 
-Production-ready Retrieval Augmented Generation (RAG) backend with asynchronous ingestion, hybrid retrieval, streaming answers, and MCP exposure, using self-hosted Ollama models.
+Production-ready Retrieval Augmented Generation (RAG) backend with asynchronous ingestion, hybrid retrieval, and streaming answers, using self-hosted Ollama models.
 
 For concrete endpoint examples and curl commands, see `API.md`.
 
 ## Overview
 
-This system currently has three main runtime parts:
+This system currently has two main runtime parts:
 
 - **Ingestion**: Docling-based document parsing, hybrid chunking, metadata extraction, embeddings, and PostgreSQL persistence
 - **Retrieval**: Hybrid (vector + BM25) retrieval, optional reranking, and answer generation/streaming via Ollama
-- **MCP**: FastMCP server exposing `search_naue_knowledge` as a tool
 
 Note: A separate evaluator/RAGAS module is not implemented in this repository at the moment.
 
@@ -27,10 +26,10 @@ Note: A separate evaluator/RAGAS module is not implemented in this repository at
 │  └──────────────┘       └──────────────┘      └──────────┘  │
 │         │                      │                             │
 │         ▼                      ▼                             │
-│  ┌──────────────┐      ┌──────────────┐                     │
-│  │  Procrastinate│      │   FastMCP    │                     │
-│  │ (job queue)   │      │ tool server  │                     │
-│  └──────────────┘      └──────────────┘                     │
+│  ┌──────────────┐                                            │
+│  │ Procrastinate│                                            │
+│  │ (job queue)  │                                            │
+│  └──────────────┘                                            │
 │                                                             │
 └─────────────────────────────────────────────────────────────┘
 ```
@@ -60,11 +59,10 @@ This module retrieves context with hybrid search (when enabled), optionally rera
 | Re-ranking            | **OllamaReranker**                           | Optional LLM rerank of retrieved candidates         |
 | LLM answer generation | **Ollama AsyncClient**                       | Generates final answer and streaming tokens         |
 | Streaming API         | FastAPI `/query/stream` (SSE)                | Streams `token` events and final `done` payload     |
-| MCP server            | **FastMCP**                                  | Exposes `search_naue_knowledge` tool                |
 
 ## Tech Stack
 
-The stack is optimized for self-hosted operation: local models via Ollama, PostgreSQL for vector and state persistence, and FastAPI/FastMCP for serving.
+The stack is optimized for self-hosted operation: local models via Ollama, PostgreSQL for vector and state persistence, and FastAPI for serving.
 
 ### Core Libraries
 
@@ -74,7 +72,6 @@ The stack is optimized for self-hosted operation: local models via Ollama, Postg
 - **Ollama** (LLM + embeddings + optional reranking)
 - **PostgreSQL + pgvector**
 - **Procrastinate** (queue on PostgreSQL)
-- **FastMCP**
 
 ### Runtime Services
 
@@ -129,7 +126,7 @@ Ollama answer generation (sync or SSE stream)
 
 ## API Surface
 
-The backend exposes ingestion, query, streaming, and health endpoints, plus one MCP tool endpoint surface.
+The backend exposes ingestion, query, streaming, and health endpoints.
 
 ### Core Endpoints
 
@@ -141,10 +138,6 @@ The backend exposes ingestion, query, streaming, and health endpoints, plus one 
 - `GET /ingest`
 - `POST /ingest/{job_id}/cancel`
 - `POST /ingest/pdf`
-
-### MCP Tool
-
-- `search_naue_knowledge(question, top_k, file_names?, file_paths?, headings?)`
 
 ## Storage Layout (PostgreSQL)
 

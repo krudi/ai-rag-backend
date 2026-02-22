@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import re
 from collections.abc import AsyncIterator
+from typing import Any
 
 from ollama import AsyncClient
 
@@ -76,61 +77,18 @@ class RagPipeline:
     ) -> tuple[str, list[SourceReference]]:
         """Generate answer with source references."""
 
-        sources, history_block, context = await self._prepare_context(
+        sources, system_prompt, user_prompt = await self._prepare_generation_prompts(
             question=question,
             top_k=top_k,
             chat_history=chat_history or [],
             filters=filters,
             collection_name=collection_name,
         )
-        if not sources:
-            raise ExternalServiceError(
-                service="retrieval",
-                operation="prepare_context",
-                message="No relevant sources found for the question",
-                retryable=False,
-            )
-        if not context.strip():
-            raise ExternalServiceError(
-                service="retrieval",
-                operation="prepare_context",
-                message="Retrieved sources produced empty context",
-                retryable=False,
-            )
-
-        system_prompt, user_prompt = self._build_prompts(
-            question=question,
-            history_block=history_block,
-            context=context,
-        )
-
-        try:
-            response = await retry_async(
-                lambda: self._client.chat(
-                    model=self.model,
-                    messages=[
-                        {"role": "system", "content": system_prompt},
-                        {"role": "user", "content": user_prompt},
-                    ],
-                    options={"temperature": 0.1},
-                ),
-                retries=self.max_retries,
-                base_delay_ms=self.retry_base_delay_ms,
-            )
-            answer = response["message"]["content"].strip()
-            if not answer:
-                answer = "I don't know based on the indexed internal documentation."
-        except Exception as exc:
-            logger.exception("Generation failed for model=%s", self.model)
-            raise ExternalServiceError(
-                service="ollama",
-                operation="chat",
-                message=f"Failed to generate completion using model '{self.model}': {exc}",
-            ) from exc
-
-        if sources and not re.search(r"\[\d+\]", answer):
-            citations = " ".join(f"[{idx}]" for idx in range(1, min(len(sources), top_k) + 1))
-            answer = f"{answer}\n\nSources: {citations}"
+        response = await self._chat(system_prompt, user_prompt)
+        answer = str(response["message"]["content"]).strip()
+        if not answer:
+            answer = "I don't know based on the indexed internal documentation."
+        answer = self._append_citations_if_missing(answer, sources=sources, top_k=top_k)
 
         return answer, sources
 
@@ -144,14 +102,54 @@ class RagPipeline:
     ) -> tuple[list[SourceReference], AsyncIterator[str]]:
         """Stream answer deltas and return resolved source metadata."""
 
-        sources, history_block, context = await self._prepare_context(
+        sources, system_prompt, user_prompt = await self._prepare_generation_prompts(
             question=question,
             top_k=top_k,
             chat_history=chat_history or [],
             filters=filters,
             collection_name=collection_name,
         )
+        stream = await self._chat_stream(system_prompt, user_prompt)
 
+        async def _consume_stream() -> AsyncIterator[str]:
+            chunks: list[str] = []
+            try:
+                async for event in stream:
+                    part = str(event.get("message", {}).get("content", ""))
+                    if not part:
+                        continue
+                    chunks.append(part)
+                    yield part
+                answer_text = "".join(chunks).strip()
+                suffix = self._citation_suffix(answer_text, sources=sources, top_k=top_k)
+                if suffix:
+                    yield suffix
+            except Exception as exc:
+                logger.exception("Streaming generation failed for model=%s", self.model)
+                raise ExternalServiceError(
+                    service="ollama",
+                    operation="chat_stream",
+                    message=f"Completion stream failed using model '{self.model}': {exc}",
+                ) from exc
+
+        return sources, _consume_stream()
+
+    async def _prepare_generation_prompts(
+        self,
+        *,
+        question: str,
+        top_k: int,
+        chat_history: list[ChatMessage],
+        filters: dict[str, list[str]] | None,
+        collection_name: str | None,
+    ) -> tuple[list[SourceReference], str, str]:
+        sources, history_block, context = await self._prepare_context(
+            question=question,
+            top_k=top_k,
+            chat_history=chat_history,
+            filters=filters,
+            collection_name=collection_name,
+        )
         if not sources:
             raise ExternalServiceError(
                 service="retrieval",
@@ -166,15 +164,38 @@ class RagPipeline:
                 message="Retrieved sources produced empty context",
                 retryable=False,
             )
-
         system_prompt, user_prompt = self._build_prompts(
             question=question,
             history_block=history_block,
             context=context,
         )
+        return sources, system_prompt, user_prompt
 
+    async def _chat(self, system_prompt: str, user_prompt: str) -> Any:
         try:
-            stream = await retry_async(
+            return await retry_async(
+                lambda: self._client.chat(
+                    model=self.model,
+                    messages=[
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": user_prompt},
+                    ],
+                    options={"temperature": 0.1},
+                ),
+                retries=self.max_retries,
+                base_delay_ms=self.retry_base_delay_ms,
+            )
+        except Exception as exc:
+            logger.exception("Generation failed for model=%s", self.model)
+            raise ExternalServiceError(
+                service="ollama",
+                operation="chat",
+                message=f"Failed to generate completion using model '{self.model}': {exc}",
+            ) from exc
+
+    async def _chat_stream(self, system_prompt: str, user_prompt: str) -> AsyncIterator[Any]:
+        try:
+            return await retry_async(
                 lambda: self._client.chat(
                     model=self.model,
                     messages=[
@@ -194,31 +215,6 @@ class RagPipeline:
                 operation="chat_stream",
                 message=f"Failed to create completion stream using model '{self.model}': {exc}",
             ) from exc
-
-        async def _consume_stream() -> AsyncIterator[str]:
-            chunks: list[str] = []
-            try:
-                async for event in stream:
-                    part = str(event.get("message", {}).get("content", ""))
-                    if not part:
-                        continue
-                    chunks.append(part)
-                    yield part
-                answer_text = "".join(chunks).strip()
-                if sources and not re.search(r"\[\d+\]", answer_text):
-                    citations = " ".join(
-                        f"[{idx}]" for idx in range(1, min(len(sources), top_k) + 1)
-                    )
-                    yield f"\n\nSources: {citations}"
-            except Exception as exc:
-                logger.exception("Streaming generation failed for model=%s", self.model)
-                raise ExternalServiceError(
-                    service="ollama",
-                    operation="chat_stream",
-                    message=f"Completion stream failed using model '{self.model}': {exc}",
-                ) from exc
-
-        return sources, _consume_stream()
 
     async def _prepare_context(
         self,
@@ -306,6 +302,21 @@ class RagPipeline:
             return "(no prior conversation)"
         recent = chat_history[-self.history_max_turns :]
         return "\n".join(f"{msg.role}: {msg.content}" for msg in recent)
+
+    def _append_citations_if_missing(
+        self, answer: str, *, sources: list[SourceReference], top_k: int
+    ) -> str:
+        suffix = self._citation_suffix(answer, sources=sources, top_k=top_k)
+        if not suffix:
+            return answer
+        return f"{answer}{suffix}"
+
+    @staticmethod
+    def _citation_suffix(answer: str, *, sources: list[SourceReference], top_k: int) -> str:
+        if not sources or re.search(r"\[\d+\]", answer):
+            return ""
+        citations = " ".join(f"[{idx}]" for idx in range(1, min(len(sources), top_k) + 1))
+        return f"\n\nSources: {citations}"
 
     @staticmethod
     def _snippet(text: str, max_chars: int = 220) -> str:
