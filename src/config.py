@@ -43,6 +43,8 @@ class Settings(BaseSettings):
     rerank_top_n: int = Field(default=5, alias="RERANK_TOP_N")
     retrieval_top_k: int = Field(default=10, alias="RETRIEVAL_TOP_K")
     pdf_ingest_max_size_mb: int = Field(default=25, alias="PDF_INGEST_MAX_SIZE_MB")
+    healthcheck_timeout_seconds: float = Field(default=2.0, alias="HEALTHCHECK_TIMEOUT_SECONDS")
+    healthcheck_cache_ttl_seconds: float = Field(default=5.0, alias="HEALTHCHECK_CACHE_TTL_SECONDS")
 
     model_config = SettingsConfigDict(
         env_file=".env",

@@ -67,6 +67,18 @@ class PdfIngestResponse(BaseModel):
     collection_name: str
 
 
+class DependencyHealth(BaseModel):
+    status: Literal["ok", "error"]
+    message: str | None = None
+
+
+class DependenciesHealth(BaseModel):
+    postgres: DependencyHealth
+    redis: DependencyHealth
+    provider: DependencyHealth
+
+
 class HealthResponse(BaseModel):
     status: str = "ok"
     timestamp_utc: str = Field(default_factory=lambda: datetime.now(UTC).isoformat())
+    dependencies: DependenciesHealth | None = None
