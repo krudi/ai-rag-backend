@@ -3,7 +3,7 @@ __pycache__/
 .venv/
 .env
 rag.db
-data/documents
+data
 
 # Environment files
 *.env

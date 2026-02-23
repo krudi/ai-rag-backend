@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from src.config import get_settings
 
+
 @dataclass(frozen=True, slots=True)
 class RAGConfig:
     database_url: str
@@ -18,9 +19,9 @@ class RAGConfig:
     redis_host: str
     redis_port: int
     redis_namespace: str
+    rerank_model: str
     rerank_top_n: int
     similarity_top_k: int
-    pdf_ingest_max_size_mb: int
 
 
 def load_settings() -> RAGConfig:
@@ -36,9 +37,9 @@ def load_settings() -> RAGConfig:
         redis_host=app.redis_host,
         redis_port=app.redis_port,
         redis_namespace=app.redis_namespace,
+        rerank_model=app.rerank_model,
         rerank_top_n=app.rerank_top_n,
         similarity_top_k=app.retrieval_top_k,
-        pdf_ingest_max_size_mb=app.pdf_ingest_max_size_mb,
     )
 
 

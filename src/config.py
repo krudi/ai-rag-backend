@@ -31,14 +31,15 @@ class Settings(BaseSettings):
 
     openai_api_key: str = Field(default="", alias="OPENAI_API_KEY")
     openai_base_url: str | None = Field(default=None, alias="OPENAI_BASE_URL")
-    embed_model: str = Field(default="text-embedding-3-small", alias="EMBED_MODEL")
-    embedding_dimensions: int = Field(default=1536, alias="EMBEDDING_DIMENSIONS")
+    embed_model: str = Field(default="BAAI/bge-m3", alias="EMBED_MODEL")
+    embedding_dimensions: int = Field(default=1024, alias="EMBEDDING_DIMENSIONS")
     llm_model: str = Field(default="gpt-4o-mini", alias="LLM_MODEL")
 
     redis_host: str = Field(default="localhost", alias="REDIS_HOST")
     redis_port: int = Field(default=6379, alias="REDIS_PORT")
     redis_namespace: str = Field(default="rag", alias="REDIS_NAMESPACE")
 
+    rerank_model: str = Field(default="BAAI/bge-reranker-large", alias="RERANK_MODEL")
     rerank_top_n: int = Field(default=5, alias="RERANK_TOP_N")
     retrieval_top_k: int = Field(default=10, alias="RETRIEVAL_TOP_K")
     pdf_ingest_max_size_mb: int = Field(default=25, alias="PDF_INGEST_MAX_SIZE_MB")

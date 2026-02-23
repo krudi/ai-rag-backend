@@ -33,16 +33,19 @@ class QueryParams:
 
 
 def compact_sources(sources: list[SourceReference]) -> list[SourceReference]:
+    """Return sources with full chunk text hidden behind snippet-sized text."""
     return [source.model_copy(update={"chunk_text": source.snippet}) for source in sources]
 
 
 def normalize_filters(filters: QueryFilters | None) -> dict[str, list[str]] | None:
+    """Normalize typed filter keys into plain string-key dict."""
     if not filters:
         return None
     return {str(key): list(values) for key, values in filters.items()}
 
 
 def resolve_query_params(payload: QueryRequest, settings: Settings) -> QueryParams:
+    """Resolve request params with app defaults."""
     return QueryParams(
         top_k=payload.top_k or settings.retrieval_top_k,
         collection_name=settings.collection_name,
@@ -51,6 +54,7 @@ def resolve_query_params(payload: QueryRequest, settings: Settings) -> QueryPara
 
 
 def _sources_from_response(response: object, *, top_k: int) -> list[SourceReference]:
+    """Map LlamaIndex source nodes into API source references."""
     sources: list[SourceReference] = []
     for node_with_score in getattr(response, "source_nodes", [])[:top_k]:
         node = node_with_score.node
@@ -84,6 +88,7 @@ def _sources_from_response(response: object, *, top_k: int) -> list[SourceRefere
 
 
 def _append_citations_if_missing(answer: str, sources: list[SourceReference], top_k: int) -> str:
+    """Append [1]...[k] citations when answer has none but sources exist."""
     if not answer or not sources or re.search(r"\[\d+\]", answer):
         return answer
     citations = " ".join(f"[{idx}]" for idx in range(1, min(len(sources), top_k) + 1))
@@ -111,8 +116,9 @@ async def query_documents(
             detail={"code": "query_failed", "message": f"Failed to generate answer: {exc}"},
         ) from exc
 
-    answer = _append_citations_if_missing(str(response).strip(), _sources_from_response(response, top_k=params.top_k), params.top_k)
-    sources = compact_sources(_sources_from_response(response, top_k=params.top_k))
+    full_sources = _sources_from_response(response, top_k=params.top_k)
+    answer = _append_citations_if_missing(str(response).strip(), full_sources, params.top_k)
+    sources = compact_sources(full_sources)
     return QueryResponse(answer=answer, sources=sources, collection_name=params.collection_name)
 
 

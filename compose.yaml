@@ -4,6 +4,8 @@ services:
   ollama:
     image: ollama/ollama:${OLLAMA_VERSION:-latest}
     container_name: ${COMPOSE_PROJECT_NAME:-ai-rag-backend}-ollama
+    profiles:
+      - core
     ports:
       - "${OLLAMA_PORT:-11434}:11434"
     dns:
@@ -41,6 +43,8 @@ services:
   adminer:
     image: adminer:${ADMINER_VERSION:-latest}
     container_name: ${COMPOSE_PROJECT_NAME:-ai-rag-backend}-adminer
+    profiles:
+      - monitoring
     ports:
       - "${ADMINER_PORT:-8080}:8080"
     environment:
@@ -74,6 +78,8 @@ services:
   redisinsight:
     image: redis/redisinsight:${REDIS_INSIGHT_VERSION:-latest}
     container_name: ${COMPOSE_PROJECT_NAME:-ai-rag-backend}-redisinsight
+    profiles:
+      - monitoring
     ports:
       - "${REDIS_INSIGHT_PORT:-5540}:5540"
     volumes:

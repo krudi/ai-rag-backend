@@ -1,3 +1,6 @@
+#
+# App
+#
 APP_NAME="ai-rag-backend"
 APP_ENV="dev"
 APP_VERSION="0.1.0"
@@ -6,23 +9,48 @@ PORT=8000
 LOG_LEVEL="INFO"
 CORS_ORIGINS="http://localhost:3000"
 
+# Reranking and retrieval
+RERANK_MODEL="BAAI/bge-reranker-large"
+RERANK_TOP_N=5
+RETRIEVAL_TOP_K=3
+PDF_INGEST_MAX_SIZE_MB=25
+
+# Authentication
 AUTH_JWKS_URL="http://localhost:3000/api/auth/jwks"
 AUTH_ISSUER="http://localhost:3000"
 AUTH_AUDIENCE="http://localhost:3000"
 
-OPENAI_API_KEY=""
-OPENAI_BASE_URL=""
-LLM_MODEL="gpt-4o-mini"
-EMBED_MODEL="text-embedding-3-small"
-EMBEDDING_DIMENSIONS=1536
+# OpenAI API
+OPENAI_BASE_URL="http://localhost:11434/v1"
+OPENAI_API_KEY="sk-local"
 
+# Models
+LLM_MODEL="qwen2.5:3b"
+EMBED_MODEL="BAAI/bge-m3"
+EMBEDDING_DIMENSIONS=1024
+
+# Database helpers
 DATABASE_URL="postgresql://postgres:postgres@localhost:5433/rag"
 PGVECTOR_TABLE_NAME="documents"
 
+# Redis helpers
 REDIS_HOST="localhost"
 REDIS_PORT=6379
 REDIS_NAMESPACE="rag"
 
-RERANK_TOP_N=5
-RETRIEVAL_TOP_K=10
-PDF_INGEST_MAX_SIZE_MB=25
+# Docker compose
+COMPOSE_PROJECT_NAME="ai-rag-backend"
+COMPOSE_PROFILES="core,monitoring"
+COMPOSE_REMOVE_ORPHANS=1
+COMPOSE_PARALLEL_LIMIT=4
+COMPOSE_PROGRESS="plain"
+COMPOSE_MENU=0
+
+POSTGRES_PORT_HOST=5433
+POSTGRES_DB="rag"
+POSTGRES_USER="postgres"
+POSTGRES_PASSWORD="postgres"
+
+REDIS_PORT_HOST=6379
+
+OLLAMA_PORT=11434

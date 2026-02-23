@@ -1,8 +1,9 @@
 from llama_index.core import Settings, VectorStoreIndex
-from llama_index.core.postprocessor import LLMRerank
+from llama_index.core.postprocessor import SentenceTransformerRerank
 from llama_index.core.query_engine import RetrieverQueryEngine
 from llama_index.core.retrievers import QueryFusionRetriever
 from llama_index.llms.openai import OpenAI
+from llama_index.llms.openai import utils as openai_utils
 from llama_index.retrievers.bm25 import BM25Retriever
 
 from src.ingestion.config import settings
@@ -14,6 +15,16 @@ SYSTEM_PROMPT = (
     "in the context, say so."
 )
 
+# @todo: remove later when I have a better way of handling local vs. OpenAI models (e.g. separate settings vars, separate LLM classes, etc.)
+DEFAULT_LOCAL_CONTEXT_WINDOW = 32768
+
+def _register_openai_compatible_local_model(model_name: str) -> None:
+    """Allow local OpenAI-compatible model names (e.g. qwen2.5:3b)."""
+    if model_name in openai_utils.ALL_AVAILABLE_MODELS:
+        return
+    openai_utils.ALL_AVAILABLE_MODELS[model_name] = DEFAULT_LOCAL_CONTEXT_WINDOW
+    openai_utils.CHAT_MODELS[model_name] = DEFAULT_LOCAL_CONTEXT_WINDOW
+
 
 def build_query_engine(
     similarity_top_k: int | None = None,
@@ -23,6 +34,9 @@ def build_query_engine(
     top_k = similarity_top_k if similarity_top_k is not None else settings.similarity_top_k
 
     Settings.embed_model = build_embed_model()
+
+    # @todo: remove later when I have a better way of handling local vs. OpenAI models (e.g. separate settings vars, separate LLM classes, etc.)
+    _register_openai_compatible_local_model(settings.llm_model)
     llm = OpenAI(
         model=settings.llm_model,
         api_key=settings.openai_api_key,
@@ -48,10 +62,9 @@ def build_query_engine(
         use_async=False,
     )
 
-    reranker = LLMRerank(
+    reranker = SentenceTransformerRerank(
+        model=settings.rerank_model,
         top_n=settings.rerank_top_n,
-        llm=llm,
-        choice_batch_size=5,
     )
 
     return RetrieverQueryEngine.from_args(
