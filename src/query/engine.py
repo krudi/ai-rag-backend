@@ -1,3 +1,5 @@
+import logging
+
 from llama_index.core import Settings, VectorStoreIndex
 from llama_index.core.postprocessor import SentenceTransformerRerank
 from llama_index.core.query_engine import RetrieverQueryEngine
@@ -17,6 +19,7 @@ SYSTEM_PROMPT = (
 
 # @todo: remove later when I have a better way of handling local vs. OpenAI models (e.g. separate settings vars, separate LLM classes, etc.)
 DEFAULT_LOCAL_CONTEXT_WINDOW = 32768
+logger = logging.getLogger(__name__)
 
 def _register_openai_compatible_local_model(model_name: str) -> None:
     """Allow local OpenAI-compatible model names (e.g. qwen2.5:3b)."""
@@ -31,6 +34,7 @@ def build_query_engine(
     table_name: str | None = None,
     redis_namespace: str | None = None,
 ) -> RetrieverQueryEngine:
+    """Build hybrid retriever and fallback to vector-only if BM25 is unavailable."""
     top_k = similarity_top_k if similarity_top_k is not None else settings.similarity_top_k
 
     Settings.embed_model = build_embed_model()
@@ -49,18 +53,23 @@ def build_query_engine(
     index = VectorStoreIndex.from_vector_store(vector_store=vector_store)
 
     vector_retriever = index.as_retriever(similarity_top_k=top_k)
-    bm25_retriever = BM25Retriever.from_defaults(
-        docstore=build_docstore(namespace=redis_namespace),
-        similarity_top_k=top_k,
-    )
+    retriever = vector_retriever
 
-    hybrid_retriever = QueryFusionRetriever(
-        [vector_retriever, bm25_retriever],
-        similarity_top_k=top_k,
-        num_queries=1,
-        mode="relative_score",
-        use_async=False,
-    )
+    try:
+        # BM25 depends on Redis docstore; if it's empty/unavailable, keep vector retrieval working.
+        bm25_retriever = BM25Retriever.from_defaults(
+            docstore=build_docstore(namespace=redis_namespace),
+            similarity_top_k=top_k,
+        )
+        retriever = QueryFusionRetriever(
+            [vector_retriever, bm25_retriever],
+            similarity_top_k=top_k,
+            num_queries=1,
+            mode="relative_score",
+            use_async=False,
+        )
+    except Exception:
+        logger.warning("BM25 unavailable; using vector-only retrieval.", exc_info=True)
 
     reranker = SentenceTransformerRerank(
         model=settings.rerank_model,
@@ -68,7 +77,7 @@ def build_query_engine(
     )
 
     return RetrieverQueryEngine.from_args(
-        retriever=hybrid_retriever,
+        retriever=retriever,
         node_postprocessors=[reranker],
         llm=llm,
     )
