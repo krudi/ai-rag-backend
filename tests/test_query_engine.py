@@ -4,8 +4,8 @@ import src.query.engine as engine
 
 
 class _FakeIndex:
-    def as_retriever(self, similarity_top_k: int) -> str:
-        return f"vector:{similarity_top_k}"
+    def as_retriever(self, similarity_top_k: int, filters=None) -> str:
+        return f"vector:{similarity_top_k}:{'filtered' if filters else 'plain'}"
 
 
 def _base_patches(monkeypatch) -> dict[str, object]:
@@ -43,7 +43,7 @@ def test_build_query_engine_uses_hybrid_when_bm25_available(monkeypatch) -> None
     result = engine.build_query_engine(similarity_top_k=3, table_name="docs", redis_namespace="rag:docs")
 
     assert result["retriever"][0] == "hybrid"
-    assert result["retriever"][1] == ["vector:3", "bm25"]
+    assert result["retriever"][1] == ["vector:3:plain", "bm25"]
     assert captured["retriever"][0] == "hybrid"
 
 
@@ -58,5 +58,19 @@ def test_build_query_engine_falls_back_to_vector_when_bm25_fails(monkeypatch) ->
 
     result = engine.build_query_engine(similarity_top_k=2, table_name="docs", redis_namespace="rag:docs")
 
-    assert result["retriever"] == "vector:2"
-    assert captured["retriever"] == "vector:2"
+    assert result["retriever"] == "vector:2:plain"
+    assert captured["retriever"] == "vector:2:plain"
+
+
+def test_build_query_engine_skips_rerank_when_model_init_fails(monkeypatch) -> None:
+    captured = _base_patches(monkeypatch)
+    monkeypatch.setattr(engine, "BM25Retriever", SimpleNamespace(from_defaults=lambda **kwargs: "bm25"))
+    monkeypatch.setattr(engine, "QueryFusionRetriever", lambda retrievers, **kwargs: ("hybrid", retrievers, kwargs))
+
+    def _raise_reranker(**kwargs):
+        raise RuntimeError("model missing")
+
+    monkeypatch.setattr(engine, "SentenceTransformerRerank", _raise_reranker)
+
+    engine.build_query_engine(similarity_top_k=3, table_name="docs", redis_namespace="rag:docs")
+    assert captured["postprocessors"] == []

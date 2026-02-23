@@ -109,6 +109,7 @@ async def query_documents(
             similarity_top_k=params.top_k,
             table_name=params.collection_name,
             redis_namespace=namespace,
+            filters=params.filters,
         )
         response = await asyncio.to_thread(engine.query, payload.question)
     except Exception as exc:
@@ -137,6 +138,7 @@ async def query_documents_stream(
             similarity_top_k=params.top_k,
             table_name=params.collection_name,
             redis_namespace=namespace,
+            filters=params.filters,
         )
         response = await asyncio.to_thread(engine.query, payload.question)
     except Exception as exc:

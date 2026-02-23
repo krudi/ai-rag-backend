@@ -4,6 +4,7 @@ from llama_index.core import Settings, VectorStoreIndex
 from llama_index.core.postprocessor import SentenceTransformerRerank
 from llama_index.core.query_engine import RetrieverQueryEngine
 from llama_index.core.retrievers import QueryFusionRetriever
+from llama_index.core.vector_stores import FilterCondition, FilterOperator, MetadataFilter, MetadataFilters
 from llama_index.llms.openai import OpenAI
 from llama_index.llms.openai import utils as openai_utils
 from llama_index.retrievers.bm25 import BM25Retriever
@@ -29,13 +30,38 @@ def _register_openai_compatible_local_model(model_name: str) -> None:
     openai_utils.CHAT_MODELS[model_name] = DEFAULT_LOCAL_CONTEXT_WINDOW
 
 
+def _build_metadata_filters(filters: dict[str, list[str]] | None) -> MetadataFilters | None:
+    """Convert API filters into native LlamaIndex MetadataFilters."""
+    if not filters:
+        return None
+
+    metadata_filters: list[MetadataFilter] = []
+    field_map = {
+        "file_names": "file_name",
+        "file_paths": "file_path",
+        "headings": "headings",
+    }
+    for api_key, metadata_key in field_map.items():
+        values = [str(value).strip() for value in filters.get(api_key, []) if str(value).strip()]
+        if not values:
+            continue
+        operator = FilterOperator.IN if api_key in {"file_names", "file_paths"} else FilterOperator.ANY
+        metadata_filters.append(MetadataFilter(key=metadata_key, value=values, operator=operator))
+
+    if not metadata_filters:
+        return None
+    return MetadataFilters(filters=metadata_filters, condition=FilterCondition.AND)
+
+
 def build_query_engine(
     similarity_top_k: int | None = None,
     table_name: str | None = None,
     redis_namespace: str | None = None,
+    filters: dict[str, list[str]] | None = None,
 ) -> RetrieverQueryEngine:
     """Build hybrid retriever and fallback to vector-only if BM25 is unavailable."""
     top_k = similarity_top_k if similarity_top_k is not None else settings.similarity_top_k
+    metadata_filters = _build_metadata_filters(filters)
 
     Settings.embed_model = build_embed_model()
 
@@ -52,7 +78,7 @@ def build_query_engine(
     vector_store = build_vector_store(table_name=table_name)
     index = VectorStoreIndex.from_vector_store(vector_store=vector_store)
 
-    vector_retriever = index.as_retriever(similarity_top_k=top_k)
+    vector_retriever = index.as_retriever(similarity_top_k=top_k, filters=metadata_filters)
     retriever = vector_retriever
 
     try:
@@ -60,6 +86,7 @@ def build_query_engine(
         bm25_retriever = BM25Retriever.from_defaults(
             docstore=build_docstore(namespace=redis_namespace),
             similarity_top_k=top_k,
+            filters=metadata_filters,
         )
         retriever = QueryFusionRetriever(
             [vector_retriever, bm25_retriever],
@@ -71,13 +98,18 @@ def build_query_engine(
     except Exception:
         logger.warning("BM25 unavailable; using vector-only retrieval.", exc_info=True)
 
-    reranker = SentenceTransformerRerank(
-        model=settings.rerank_model,
-        top_n=settings.rerank_top_n,
-    )
+    postprocessors = []
+    try:
+        reranker = SentenceTransformerRerank(
+            model=settings.rerank_model,
+            top_n=min(settings.rerank_top_n, top_k),
+        )
+        postprocessors = [reranker]
+    except Exception:
+        logger.warning("Reranker unavailable; continuing without rerank.", exc_info=True)
 
     return RetrieverQueryEngine.from_args(
         retriever=retriever,
-        node_postprocessors=[reranker],
+        node_postprocessors=postprocessors,
         llm=llm,
     )
