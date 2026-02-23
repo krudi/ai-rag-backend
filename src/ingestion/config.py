@@ -21,7 +21,9 @@ class RAGConfig:
     redis_namespace: str
     rerank_model: str
     rerank_top_n: int
+    rerank_max_candidates: int
     similarity_top_k: int
+    ocr_profile: str
 
 
 def load_settings() -> RAGConfig:
@@ -39,7 +41,9 @@ def load_settings() -> RAGConfig:
         redis_namespace=app.redis_namespace,
         rerank_model=app.rerank_model,
         rerank_top_n=app.rerank_top_n,
+        rerank_max_candidates=app.rerank_max_candidates,
         similarity_top_k=app.retrieval_top_k,
+        ocr_profile=app.ocr_profile,
     )
 
 

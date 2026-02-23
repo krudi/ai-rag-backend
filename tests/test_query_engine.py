@@ -75,3 +75,26 @@ def test_build_query_engine_skips_rerank_when_model_init_fails(monkeypatch) -> N
 
     engine.build_query_engine(similarity_top_k=3, table_name="docs", redis_namespace="rag:docs")
     assert captured["postprocessors"] == []
+
+
+def test_build_query_engine_caps_retrieval_candidates(monkeypatch) -> None:
+    captured = _base_patches(monkeypatch)
+    monkeypatch.setattr(
+        engine,
+        "settings",
+        SimpleNamespace(
+            llm_model="local-model",
+            openai_api_key="",
+            openai_base_url=None,
+            rerank_model="rerank-model",
+            rerank_top_n=5,
+            rerank_max_candidates=2,
+            similarity_top_k=10,
+        ),
+    )
+    monkeypatch.setattr(engine, "BM25Retriever", SimpleNamespace(from_defaults=lambda **kwargs: "bm25"))
+    monkeypatch.setattr(engine, "QueryFusionRetriever", lambda retrievers, **kwargs: ("hybrid", retrievers, kwargs))
+
+    result = engine.build_query_engine(similarity_top_k=5, table_name="docs", redis_namespace="rag:docs")
+
+    assert result["retriever"][1] == ["vector:2:plain", "bm25"]

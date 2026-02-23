@@ -1,6 +1,9 @@
 from pathlib import Path
 
 from docling.chunking import HybridChunker
+from docling.datamodel.base_models import InputFormat
+from docling.datamodel.pipeline_options import PdfPipelineOptions
+from docling.document_converter import DocumentConverter, PdfFormatOption
 from docling_core.transforms.chunker.tokenizer.huggingface import HuggingFaceTokenizer
 from llama_index.core import SimpleDirectoryReader
 from llama_index.core.ingestion import DocstoreStrategy, IngestionPipeline
@@ -36,8 +39,40 @@ def build_vector_store(table_name: str | None = None) -> PGVectorStore:
     )
 
 
+def _build_pdf_pipeline_options(ocr_profile: str) -> PdfPipelineOptions:
+    """Return Docling PDF pipeline options for a simple OCR profile."""
+    profile = ocr_profile.strip().lower()
+    options = PdfPipelineOptions()
+    if profile == "fast":
+        options.do_ocr = False
+        options.force_backend_text = True
+        options.images_scale = 1.0
+        return options
+    if profile == "quality":
+        options.do_ocr = True
+        options.force_backend_text = False
+        options.images_scale = 2.0
+        return options
+    # balanced (default)
+    options.do_ocr = True
+    options.force_backend_text = False
+    options.images_scale = 1.0
+    return options
+
+
+def _build_docling_reader() -> DoclingReader:
+    converter = DocumentConverter(
+        format_options={
+            InputFormat.PDF: PdfFormatOption(
+                pipeline_options=_build_pdf_pipeline_options(settings.ocr_profile),
+            )
+        }
+    )
+    return DoclingReader(export_type=DoclingReader.ExportType.JSON, doc_converter=converter)
+
+
 def load_documents(data_dir: Path):
-    reader = DoclingReader(export_type=DoclingReader.ExportType.JSON)
+    reader = _build_docling_reader()
     dir_reader = SimpleDirectoryReader(
         input_dir=str(data_dir),
         file_extractor={".pdf": reader},

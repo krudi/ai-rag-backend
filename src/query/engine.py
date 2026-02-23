@@ -63,6 +63,7 @@ def build_query_engine(
 ) -> RetrieverQueryEngine:
     """Build hybrid retriever and fallback to vector-only if BM25 is unavailable."""
     top_k = similarity_top_k if similarity_top_k is not None else settings.similarity_top_k
+    candidate_k = max(1, min(top_k, settings.rerank_max_candidates))
     metadata_filters = _build_metadata_filters(filters)
 
     Settings.embed_model = build_embed_model()
@@ -80,19 +81,19 @@ def build_query_engine(
     vector_store = build_vector_store(table_name=table_name)
     index = VectorStoreIndex.from_vector_store(vector_store=vector_store)
 
-    vector_retriever = index.as_retriever(similarity_top_k=top_k, filters=metadata_filters)
+    vector_retriever = index.as_retriever(similarity_top_k=candidate_k, filters=metadata_filters)
     retriever = vector_retriever
 
     try:
         # BM25 depends on Redis docstore; if it's empty/unavailable, keep vector retrieval working.
         bm25_retriever = BM25Retriever.from_defaults(
             docstore=build_docstore(namespace=redis_namespace),
-            similarity_top_k=top_k,
+            similarity_top_k=candidate_k,
             filters=metadata_filters,
         )
         retriever = QueryFusionRetriever(
             [vector_retriever, bm25_retriever],
-            similarity_top_k=top_k,
+            similarity_top_k=candidate_k,
             num_queries=1,
             mode="relative_score",
             use_async=False,
@@ -104,7 +105,7 @@ def build_query_engine(
     try:
         reranker = SentenceTransformerRerank(
             model=settings.rerank_model,
-            top_n=min(settings.rerank_top_n, top_k),
+            top_n=min(settings.rerank_top_n, candidate_k),
         )
         postprocessors = [reranker]
     except Exception:

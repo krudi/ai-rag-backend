@@ -41,8 +41,10 @@ class Settings(BaseSettings):
 
     rerank_model: str = Field(default="BAAI/bge-reranker-large", alias="RERANK_MODEL")
     rerank_top_n: int = Field(default=5, alias="RERANK_TOP_N")
+    rerank_max_candidates: int = Field(default=20, alias="RERANK_MAX_CANDIDATES")
     retrieval_top_k: int = Field(default=10, alias="RETRIEVAL_TOP_K")
     source_score_min: float = Field(default=0.15, alias="SOURCE_SCORE_MIN")
+    ocr_profile: str = Field(default="balanced", alias="OCR_PROFILE")
     pdf_ingest_max_size_mb: int = Field(default=25, alias="PDF_INGEST_MAX_SIZE_MB")
     healthcheck_timeout_seconds: float = Field(default=2.0, alias="HEALTHCHECK_TIMEOUT_SECONDS")
     healthcheck_cache_ttl_seconds: float = Field(default=5.0, alias="HEALTHCHECK_CACHE_TTL_SECONDS")
