@@ -10,7 +10,8 @@ from dataclasses import dataclass
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import StreamingResponse
+from llama_index.core.base.response.schema import AsyncStreamingResponse
+from fastapi.responses import StreamingResponse as FastAPIStreamingResponse
 
 from src.api.auth import VerifiedUserGuard
 from src.api.errors import map_backend_error
@@ -54,10 +55,13 @@ def resolve_query_params(payload: QueryRequest, settings: Settings) -> QueryPara
     )
 
 
-def _sources_from_response(response: object, *, top_k: int) -> list[SourceReference]:
-    """Map LlamaIndex source nodes into API source references."""
+def _sources_from_response(response: object, *, top_k: int, min_score: float) -> list[SourceReference]:
+    """Map LlamaIndex source nodes into API source references, filtered by score."""
     sources: list[SourceReference] = []
-    for node_with_score in getattr(response, "source_nodes", [])[:top_k]:
+    for node_with_score in getattr(response, "source_nodes", []):
+        score = float(node_with_score.get_score() or 0.0)
+        if score < min_score:
+            continue
         node = node_with_score.node
         metadata = dict(node.metadata)
         headings = metadata.get("headings") or []
@@ -80,11 +84,13 @@ def _sources_from_response(response: object, *, top_k: int) -> list[SourceRefere
                 file_name=file_name,
                 file_path=file_path,
                 headings=[str(h) for h in headings],
-                score=float(node_with_score.get_score() or 0.0),
+                score=score,
                 snippet=snippet,
                 chunk_text=chunk_text,
             )
         )
+        if len(sources) >= top_k:
+            break
     return sources
 
 
@@ -96,6 +102,38 @@ def _append_citations_if_missing(answer: str, sources: list[SourceReference], to
     return f"{answer}\n\nSources: {citations}"
 
 
+def _append_no_confident_sources_note_if_needed(answer: str, sources: list[SourceReference]) -> str:
+    """Add deterministic note when nothing passes confidence threshold."""
+    if sources:
+        return answer
+    if "No confident sources found." in answer:
+        return answer
+    return f"{answer}\n\nNo confident sources found.".strip()
+
+
+def _history_aware_question(question: str, chat_history: list[object], *, max_turns: int = 6) -> str:
+    """Build a compact standalone query from recent chat turns."""
+    if not chat_history:
+        return question
+    recent = chat_history[-max_turns:]
+    lines = []
+    for item in recent:
+        role = str(getattr(item, "role", "user")).strip().lower()
+        content = str(getattr(item, "content", "")).strip()
+        if not content:
+            continue
+        prefix = "User" if role == "user" else "Assistant"
+        lines.append(f"{prefix}: {content}")
+    if not lines:
+        return question
+    return (
+        "Conversation context:\n"
+        + "\n".join(lines)
+        + f"\n\nCurrent user question: {question}\n"
+        "Answer using the context and cited documents."
+    )
+
+
 @router.post("/query", response_model=QueryResponse)
 async def query_documents(
     payload: QueryRequest,
@@ -104,6 +142,7 @@ async def query_documents(
 ) -> QueryResponse:
     params = resolve_query_params(payload, settings)
     namespace = f"{settings.redis_namespace}:{params.collection_name}"
+    question = _history_aware_question(payload.question, payload.chat_history)
     try:
         engine = build_query_engine(
             similarity_top_k=params.top_k,
@@ -111,7 +150,7 @@ async def query_documents(
             redis_namespace=namespace,
             filters=params.filters,
         )
-        response = await asyncio.to_thread(engine.query, payload.question)
+        response = await asyncio.to_thread(engine.query, question)
     except Exception as exc:
         mapped = map_backend_error(exc, operation="query")
         raise HTTPException(
@@ -119,8 +158,9 @@ async def query_documents(
             detail={"code": mapped.code, "message": mapped.message},
         ) from exc
 
-    full_sources = _sources_from_response(response, top_k=params.top_k)
+    full_sources = _sources_from_response(response, top_k=params.top_k, min_score=settings.source_score_min)
     answer = _append_citations_if_missing(str(response).strip(), full_sources, params.top_k)
+    answer = _append_no_confident_sources_note_if_needed(answer, full_sources)
     sources = compact_sources(full_sources)
     return QueryResponse(answer=answer, sources=sources, collection_name=params.collection_name)
 
@@ -130,17 +170,20 @@ async def query_documents_stream(
     payload: QueryRequest,
     _auth: VerifiedUserGuard,
     settings: SettingsDep,
-) -> StreamingResponse:
+) -> FastAPIStreamingResponse:
     params = resolve_query_params(payload, settings)
     namespace = f"{settings.redis_namespace}:{params.collection_name}"
+    question = _history_aware_question(payload.question, payload.chat_history)
     try:
         engine = build_query_engine(
             similarity_top_k=params.top_k,
             table_name=params.collection_name,
             redis_namespace=namespace,
             filters=params.filters,
+            streaming=True,
+            use_async=True,
         )
-        response = await asyncio.to_thread(engine.query, payload.question)
+        response = await engine.aquery(question)
     except Exception as exc:
         mapped = map_backend_error(exc, operation="query")
         raise HTTPException(
@@ -148,13 +191,23 @@ async def query_documents_stream(
             detail={"code": mapped.code, "message": mapped.message},
         ) from exc
 
-    answer = str(response).strip()
-    full_sources = _sources_from_response(response, top_k=params.top_k)
-    answer = _append_citations_if_missing(answer, full_sources, params.top_k)
-    compacted_sources = compact_sources(full_sources)
-
     async def _event_stream() -> AsyncIterator[str]:
-        yield f"event: token\ndata: {json.dumps({'delta': answer}, ensure_ascii=True)}\n\n"
+        answer_parts: list[str] = []
+
+        if isinstance(response, AsyncStreamingResponse):
+            async for delta in response.async_response_gen():
+                answer_parts.append(delta)
+                yield f"event: token\ndata: {json.dumps({'delta': delta}, ensure_ascii=True)}\n\n"
+        else:
+            fallback_answer = str(response).strip()
+            answer_parts.append(fallback_answer)
+            yield f"event: token\ndata: {json.dumps({'delta': fallback_answer}, ensure_ascii=True)}\n\n"
+
+        answer = "".join(answer_parts).strip()
+        full_sources = _sources_from_response(response, top_k=params.top_k, min_score=settings.source_score_min)
+        answer = _append_citations_if_missing(answer, full_sources, params.top_k)
+        answer = _append_no_confident_sources_note_if_needed(answer, full_sources)
+        compacted_sources = compact_sources(full_sources)
         final_payload = {
             "answer": answer,
             "sources": [source.model_dump(mode="json") for source in compacted_sources],
@@ -162,4 +215,4 @@ async def query_documents_stream(
         }
         yield f"event: done\ndata: {json.dumps(final_payload, ensure_ascii=True)}\n\n"
 
-    return StreamingResponse(_event_stream(), media_type="text/event-stream")
+    return FastAPIStreamingResponse(_event_stream(), media_type="text/event-stream")

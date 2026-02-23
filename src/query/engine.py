@@ -58,6 +58,8 @@ def build_query_engine(
     table_name: str | None = None,
     redis_namespace: str | None = None,
     filters: dict[str, list[str]] | None = None,
+    streaming: bool = False,
+    use_async: bool = False,
 ) -> RetrieverQueryEngine:
     """Build hybrid retriever and fallback to vector-only if BM25 is unavailable."""
     top_k = similarity_top_k if similarity_top_k is not None else settings.similarity_top_k
@@ -112,4 +114,6 @@ def build_query_engine(
         retriever=retriever,
         node_postprocessors=postprocessors,
         llm=llm,
+        streaming=streaming,
+        use_async=use_async,
     )

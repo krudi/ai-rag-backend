@@ -25,10 +25,11 @@ def _base_patches(monkeypatch) -> dict[str, object]:
     monkeypatch.setattr(engine, "OpenAI", lambda **kwargs: {"llm": kwargs["model"]})
     monkeypatch.setattr(engine, "SentenceTransformerRerank", lambda **kwargs: {"rerank": kwargs})
 
-    def _from_args(*, retriever, node_postprocessors, llm):
+    def _from_args(*, retriever, node_postprocessors, llm, **kwargs):
         captured["retriever"] = retriever
         captured["postprocessors"] = node_postprocessors
         captured["llm"] = llm
+        captured["from_args_kwargs"] = kwargs
         return {"retriever": retriever}
 
     monkeypatch.setattr(engine, "RetrieverQueryEngine", SimpleNamespace(from_args=_from_args))
