@@ -12,6 +12,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException
 
 from src.api.auth import VerifiedUserGuard
+from src.api.errors import map_backend_error
 from src.config import Settings
 from src.dependencies import app_settings
 from src.ingestion.pipeline import run
@@ -38,7 +39,8 @@ async def ingest_documents(
     try:
         node_count = await asyncio.to_thread(run, folder, settings.collection_name, namespace)
     except Exception as exc:
-        raise HTTPException(status_code=502, detail={"code": "ingest_failed", "message": str(exc)}) from exc
+        mapped = map_backend_error(exc, operation="ingest")
+        raise HTTPException(status_code=mapped.status_code, detail={"code": mapped.code, "message": mapped.message}) from exc
     return IngestResponse(
         files_discovered=len(pdf_files),
         files_changed_or_new=len(pdf_files),
@@ -82,7 +84,8 @@ async def ingest_pdf(
         try:
             node_count = await asyncio.to_thread(run, Path(tmp), settings.collection_name, namespace)
         except Exception as exc:
-            raise HTTPException(status_code=502, detail={"code": "ingest_failed", "message": str(exc)}) from exc
+            mapped = map_backend_error(exc, operation="ingest")
+            raise HTTPException(status_code=mapped.status_code, detail={"code": mapped.code, "message": mapped.message}) from exc
 
     return PdfIngestResponse(
         file_name=normalized_name,

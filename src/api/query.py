@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 
 from src.api.auth import VerifiedUserGuard
+from src.api.errors import map_backend_error
 from src.config import Settings
 from src.dependencies import app_settings
 from src.models.schemas import QueryRequest, QueryResponse, SourceReference
@@ -111,9 +112,10 @@ async def query_documents(
         )
         response = await asyncio.to_thread(engine.query, payload.question)
     except Exception as exc:
+        mapped = map_backend_error(exc, operation="query")
         raise HTTPException(
-            status_code=502,
-            detail={"code": "query_failed", "message": f"Failed to generate answer: {exc}"},
+            status_code=mapped.status_code,
+            detail={"code": mapped.code, "message": mapped.message},
         ) from exc
 
     full_sources = _sources_from_response(response, top_k=params.top_k)
@@ -138,9 +140,10 @@ async def query_documents_stream(
         )
         response = await asyncio.to_thread(engine.query, payload.question)
     except Exception as exc:
+        mapped = map_backend_error(exc, operation="query")
         raise HTTPException(
-            status_code=502,
-            detail={"code": "query_failed", "message": f"Failed to generate answer: {exc}"},
+            status_code=mapped.status_code,
+            detail={"code": mapped.code, "message": mapped.message},
         ) from exc
 
     answer = str(response).strip()
