@@ -1,4 +1,5 @@
 from pathlib import Path
+from functools import lru_cache
 
 from docling.chunking import HybridChunker
 from docling.datamodel.base_models import InputFormat
@@ -81,7 +82,9 @@ def load_documents(data_dir: Path):
     return dir_reader.load_data(show_progress=True)
 
 
+@lru_cache(maxsize=1)
 def build_embed_model() -> HuggingFaceEmbedding:
+    """Build and cache embedding model to avoid reloading on every request."""
     return HuggingFaceEmbedding(model_name=settings.embed_model)
 
 

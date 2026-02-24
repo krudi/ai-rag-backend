@@ -1,8 +1,13 @@
+# Python cache & build artifacts
 __pycache__/
 *.pyc
+*.pyo
+*.pyd
+
+# Virtual environments
 .venv/
-.env
-rag.db
+
+# Local databases & generated data
 data
 
 # Environment files

@@ -20,14 +20,9 @@ PDF_INGEST_MAX_SIZE_MB=25
 HEALTHCHECK_TIMEOUT_SECONDS=2.0
 HEALTHCHECK_CACHE_TTL_SECONDS=5.0
 
-# Authentication
-AUTH_JWKS_URL="http://localhost:3000/api/auth/jwks"
-AUTH_ISSUER="http://localhost:3000"
-AUTH_AUDIENCE="http://localhost:3000"
-
-# OpenAI API
-OPENAI_BASE_URL="http://localhost:11434/v1"
-OPENAI_API_KEY="sk-local"
+# LLM provider (local Ollama)
+LLM_BASE_URL="http://localhost:11434"
+LLM_REQUEST_TIMEOUT_SECONDS=120.0
 
 # Models
 LLM_MODEL="qwen2.5:3b"
@@ -43,7 +38,9 @@ REDIS_HOST="localhost"
 REDIS_PORT=6379
 REDIS_NAMESPACE="rag"
 
+#
 # Docker compose
+#
 COMPOSE_PROJECT_NAME="ai-rag-backend"
 COMPOSE_PROFILES="core,monitoring"
 COMPOSE_REMOVE_ORPHANS=1
@@ -59,3 +56,8 @@ POSTGRES_PASSWORD="postgres"
 REDIS_PORT_HOST=6379
 
 OLLAMA_PORT=11434
+
+MCP_REDIS_HOST="redis"
+MCP_REDIS_PORT=6379
+MCP_DATABASE_URL="postgresql://postgres:postgres@postgres:5432/rag"
+MCP_LLM_BASE_URL="http://ollama:11434"

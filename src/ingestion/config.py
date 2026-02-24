@@ -10,8 +10,8 @@ from src.config import get_settings
 @dataclass(frozen=True, slots=True)
 class RAGConfig:
     database_url: str
-    openai_api_key: str
-    openai_base_url: str | None
+    llm_base_url: str
+    llm_request_timeout_seconds: float
     embed_model: str
     embed_dim: int
     table_name: str
@@ -30,8 +30,8 @@ def load_settings() -> RAGConfig:
     app = get_settings()
     return RAGConfig(
         database_url=app.postgres_dsn,
-        openai_api_key=app.openai_api_key,
-        openai_base_url=app.openai_base_url,
+        llm_base_url=app.llm_base_url,
+        llm_request_timeout_seconds=app.llm_request_timeout_seconds,
         embed_model=app.embed_model,
         embed_dim=app.embedding_dimensions,
         table_name=app.collection_name,

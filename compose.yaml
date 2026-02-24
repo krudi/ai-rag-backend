@@ -94,6 +94,29 @@ services:
         max-size: 10m
         max-file: "3"
 
+  mcp:
+    build: .
+    container_name: ${COMPOSE_PROJECT_NAME:-ai-rag-backend}-mcp
+    command: python mcp_server.py
+    ports:
+      - "8000:8000"
+    env_file: .env
+    environment:
+      REDIS_HOST: ${MCP_REDIS_HOST:-redis}
+      REDIS_PORT: ${MCP_REDIS_PORT:-6379}
+      DATABASE_URL: ${MCP_DATABASE_URL:-postgresql://postgres:postgres@postgres:5432/rag}
+      LLM_BASE_URL: ${MCP_LLM_BASE_URL:-http://ollama:11434}
+    networks:
+      - internal
+    depends_on:
+      - postgres
+      - redis
+    restart: unless-stopped
+    logging:
+      options:
+        max-size: 10m
+        max-file: "3"
+
 volumes:
   ollama-data:
     driver: local
