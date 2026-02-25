@@ -8,6 +8,7 @@ from docling.document_converter import DocumentConverter, PdfFormatOption
 from docling_core.transforms.chunker.tokenizer.huggingface import HuggingFaceTokenizer
 from llama_index.core import SimpleDirectoryReader
 from llama_index.core.ingestion import DocstoreStrategy, IngestionPipeline
+from llama_index.core.node_parser import SentenceSplitter
 from llama_index.core.storage.docstore import SimpleDocumentStore
 from llama_index.embeddings.huggingface import HuggingFaceEmbedding
 from llama_index.node_parser.docling import DoclingNodeParser
@@ -29,12 +30,17 @@ def build_docstore(namespace: str | None = None) -> RedisDocumentStore:
 
 def build_vector_store(table_name: str | None = None) -> PGVectorStore:
     url = make_url(settings.database_url)
+    # Use rendered connection strings so reserved characters in credentials
+    # stay URL-escaped and are not reassembled unsafely downstream.
+    sync_connection = url.set(drivername="postgresql+psycopg2").render_as_string(
+        hide_password=False
+    )
+    async_connection = url.set(drivername="postgresql+asyncpg").render_as_string(
+        hide_password=False
+    )
     return PGVectorStore.from_params(
-        database=url.database,
-        host=url.host,
-        password=url.password,
-        port=url.port,
-        user=url.username,
+        connection_string=sync_connection,
+        async_connection_string=async_connection,
         table_name=(table_name or settings.table_name),
         embed_dim=settings.embed_dim,
     )
@@ -107,6 +113,18 @@ def build_pipeline(vector_store: PGVectorStore) -> IngestionPipeline:
         docstore_strategy=DocstoreStrategy.UPSERTS,
     )
 
+def build_fallback_pipeline(vector_store: PGVectorStore) -> IngestionPipeline:
+    """Fallback chunker for documents where Docling node parsing yields zero nodes."""
+    return IngestionPipeline(
+        transformations=[
+            SentenceSplitter(chunk_size=1024, chunk_overlap=120),
+            build_embed_model(),
+        ],
+        vector_store=vector_store,
+        docstore=SimpleDocumentStore(),
+        docstore_strategy=DocstoreStrategy.UPSERTS,
+    )
+
 
 def run(data_dir: Path, table_name: str | None = None, redis_namespace: str | None = None) -> int:
     documents = load_documents(data_dir)
@@ -115,8 +133,19 @@ def run(data_dir: Path, table_name: str | None = None, redis_namespace: str | No
 
     vector_store = build_vector_store(table_name=table_name)
     pipeline = build_pipeline(vector_store)
+    fallback_pipeline = build_fallback_pipeline(vector_store)
 
-    nodes = pipeline.run(documents=documents, show_progress=True)
+    nodes = []
+    for document in documents:
+        primary_nodes = pipeline.run(documents=[document], show_progress=False)
+        if primary_nodes:
+            nodes.extend(primary_nodes)
+            continue
+
+        # Some PDFs are parsed into plain text but produce no Docling nodes.
+        # Fall back to sentence-based splitting to avoid silently dropping files.
+        fallback_nodes = fallback_pipeline.run(documents=[document], show_progress=False)
+        nodes.extend(fallback_nodes)
 
     docstore = build_docstore(namespace=redis_namespace)
     docstore.add_documents(nodes)

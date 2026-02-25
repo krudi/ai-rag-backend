@@ -25,7 +25,7 @@ services:
     image: pgvector/pgvector:${POSTGRES_VERSION:-pg17-trixie}
     container_name: ${COMPOSE_PROJECT_NAME:-ai-rag-backend}-postgres
     ports:
-      - "${POSTGRES_PORT_HOST:-5432}:5432"
+      - "${POSTGRES_PORT:-5432}:5432"
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-postgres}
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
@@ -34,25 +34,6 @@ services:
       - postgres-data:/var/lib/postgresql/data
     networks:
       - internal
-    restart: unless-stopped
-    logging:
-      options:
-        max-size: 10m
-        max-file: "3"
-
-  adminer:
-    image: adminer:${ADMINER_VERSION:-latest}
-    container_name: ${COMPOSE_PROJECT_NAME:-ai-rag-backend}-adminer
-    profiles:
-      - monitoring
-    ports:
-      - "${ADMINER_PORT:-8080}:8080"
-    environment:
-      ADMINER_DEFAULT_SERVER: ${ADMINER_DEFAULT_SERVER:-postgres}
-    networks:
-      - internal
-    depends_on:
-      - postgres
     restart: unless-stopped
     logging:
       options:
@@ -99,9 +80,11 @@ services:
     container_name: ${COMPOSE_PROJECT_NAME:-ai-rag-backend}-mcp
     command: python mcp_server.py
     ports:
-      - "8000:8000"
+      - "${PORT:-8000}:${PORT:-8000}"
     env_file: .env
     environment:
+      HOST: ${HOST:-0.0.0.0}
+      PORT: ${PORT:-8000}
       REDIS_HOST: ${MCP_REDIS_HOST:-redis}
       REDIS_PORT: ${MCP_REDIS_PORT:-6379}
       DATABASE_URL: ${MCP_DATABASE_URL:-postgresql://postgres:postgres@postgres:5432/rag}

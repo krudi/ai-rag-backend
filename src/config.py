@@ -1,6 +1,7 @@
 """Application configuration loaded from environment variables."""
 
 from functools import lru_cache
+from urllib.parse import quote
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -8,13 +9,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     """Runtime settings for API + rudi-rag pipeline."""
 
-    app_name: str = Field(default="rag-backend")
-    app_env: str = Field(default="dev")
-    app_version: str = Field(default="0.1.0", alias="APP_VERSION")
     host: str = Field(default="0.0.0.0")
     port: int = Field(default=8000)
-    log_level: str = Field(default="INFO")
-    cors_origins: str = Field(default="http://localhost:3000", alias="CORS_ORIGINS")
 
     database_url: str | None = Field(default=None, alias="DATABASE_URL")
     postgres_host: str = Field(default="localhost", alias="POSTGRES_HOST")
@@ -38,11 +34,7 @@ class Settings(BaseSettings):
     rerank_top_n: int = Field(default=5, alias="RERANK_TOP_N")
     rerank_max_candidates: int = Field(default=20, alias="RERANK_MAX_CANDIDATES")
     retrieval_top_k: int = Field(default=10, alias="RETRIEVAL_TOP_K")
-    source_score_min: float = Field(default=0.15, alias="SOURCE_SCORE_MIN")
     ocr_profile: str = Field(default="balanced", alias="OCR_PROFILE")
-    pdf_ingest_max_size_mb: int = Field(default=25, alias="PDF_INGEST_MAX_SIZE_MB")
-    healthcheck_timeout_seconds: float = Field(default=2.0, alias="HEALTHCHECK_TIMEOUT_SECONDS")
-    healthcheck_cache_ttl_seconds: float = Field(default=5.0, alias="HEALTHCHECK_CACHE_TTL_SECONDS")
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -56,8 +48,10 @@ class Settings(BaseSettings):
     def postgres_dsn(self) -> str:
         if self.database_url:
             return self.database_url
+        user = quote(self.postgres_user, safe="")
+        password = quote(self.postgres_password, safe="")
         return (
-            f"postgresql://{self.postgres_user}:{self.postgres_password}@"
+            f"postgresql://{user}:{password}@"
             f"{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"
         )
 

@@ -1,6 +1,6 @@
 # ai-rag-backend
 
-Minimal RAG project for document ingestion and direct querying (rudi-rag style).
+Minimal RAG backend with MCP SSE transport for knowledge-base chat and document ingestion.
 
 ## Quick start
 
@@ -17,3 +17,10 @@ Minimal RAG project for document ingestion and direct querying (rudi-rag style).
 5. Install dependencies: `uv sync`
 6. Ingest PDFs from `data/`: `uv run python scripts/ingest.py`
 7. Start terminal chat: `uv run python scripts/chat.py`
+
+## Frontend integration
+
+- MCP SSE endpoint: `http://localhost:8000/sse`
+- MCP host/port are read from `HOST` and `PORT` env vars
+- Frontend should point `RAG_API_BASE_URL` to `http://localhost:8000`
+- Chat requests from frontend can call MCP `tools/call` with `search_knowledge`

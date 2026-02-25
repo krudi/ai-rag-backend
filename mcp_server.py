@@ -1,26 +1,23 @@
-from typing import TYPE_CHECKING, Any
-
 from mcp.server.fastmcp import FastMCP
 
-if TYPE_CHECKING:
-    from src.query.engine import RetrieverQueryEngine
+from src.config import get_settings
+from src.query.engine import RetrieverQueryEngine, build_query_engine
 
-_engine: Any | None = None
+_engine: RetrieverQueryEngine | None = None
+_settings = get_settings()
 
 
-def _get_engine() -> "RetrieverQueryEngine":
-    """Build and cache query engine once per process."""
+def _get_engine() -> RetrieverQueryEngine:
+    """Build the query engine once and reuse (lazy singleton). Avoids rebuild on every SSE connection."""
     global _engine
     if _engine is None:
-        from src.query.engine import build_query_engine
-
-        print("Building query engine...")
+        print("Building query engine…")
         _engine = build_query_engine()
         print("Query engine ready.")
     return _engine
 
 
-mcp = FastMCP("Knowledge Base Assistant", host="0.0.0.0", port=8000)
+mcp = FastMCP("Knowledge Base Assistant", host=_settings.host, port=_settings.port)
 
 
 @mcp.tool()
@@ -45,13 +42,14 @@ def search_knowledge(query: str) -> str:
             node.metadata.get("file_name") or node.metadata.get("file_path", "unknown")
             for node in getattr(response, "source_nodes", [])
         ]
-        unique_sources = list(dict.fromkeys(sources))
-        if unique_sources:
-            return f"{response}\n\nSources: {', '.join(unique_sources)}"
+        deduplicated = list(dict.fromkeys(sources))
+        if deduplicated:
+            return f"{response}\n\nSources: {', '.join(deduplicated)}"
         return f"{response}\n\nSources: (none)"
-    except Exception as exc:  # noqa: BLE001
-        return f"Error querying knowledge base: {exc!s}"
+    except Exception as e:
+        return f"Error querying knowledge base: {e!s}"
 
 
 if __name__ == "__main__":
+    print(f"Starting MCP SSE server on {_settings.host}:{_settings.port}")
     mcp.run(transport="sse")
