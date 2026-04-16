@@ -1,5 +1,6 @@
-from pathlib import Path
 from functools import lru_cache
+from pathlib import Path
+from typing import Any
 
 from docling.chunking import HybridChunker
 from docling.datamodel.base_models import InputFormat
@@ -78,7 +79,7 @@ def _build_docling_reader() -> DoclingReader:
     return DoclingReader(export_type=DoclingReader.ExportType.JSON, doc_converter=converter)
 
 
-def load_documents(data_dir: Path):
+def load_documents(data_dir: Path) -> list[Any]:
     reader = _build_docling_reader()
     dir_reader = SimpleDirectoryReader(
         input_dir=str(data_dir),
@@ -86,6 +87,19 @@ def load_documents(data_dir: Path):
         recursive=True,
     )
     return dir_reader.load_data(show_progress=True)
+
+
+def load_pdf_document(pdf_path: Path) -> list[Any]:
+    reader = _build_docling_reader()
+    file_reader = SimpleDirectoryReader(
+        input_files=[str(pdf_path)],
+        file_extractor={".pdf": reader},
+    )
+    return file_reader.load_data(show_progress=False)
+
+
+def list_pdf_files(data_dir: Path) -> list[Path]:
+    return sorted(data_dir.rglob("*.pdf"))
 
 
 @lru_cache(maxsize=1)
@@ -113,6 +127,7 @@ def build_pipeline(vector_store: PGVectorStore) -> IngestionPipeline:
         docstore_strategy=DocstoreStrategy.UPSERTS,
     )
 
+
 def build_fallback_pipeline(vector_store: PGVectorStore) -> IngestionPipeline:
     """Fallback chunker for documents where Docling node parsing yields zero nodes."""
     return IngestionPipeline(
@@ -126,8 +141,11 @@ def build_fallback_pipeline(vector_store: PGVectorStore) -> IngestionPipeline:
     )
 
 
-def run(data_dir: Path, table_name: str | None = None, redis_namespace: str | None = None) -> int:
-    documents = load_documents(data_dir)
+def _store_documents(
+    documents: list[Any],
+    table_name: str | None = None,
+    redis_namespace: str | None = None,
+) -> int:
     if not documents:
         return 0
 
@@ -135,7 +153,7 @@ def run(data_dir: Path, table_name: str | None = None, redis_namespace: str | No
     pipeline = build_pipeline(vector_store)
     fallback_pipeline = build_fallback_pipeline(vector_store)
 
-    nodes = []
+    nodes: list[Any] = []
     for document in documents:
         primary_nodes = pipeline.run(documents=[document], show_progress=False)
         if primary_nodes:
@@ -151,3 +169,32 @@ def run(data_dir: Path, table_name: str | None = None, redis_namespace: str | No
     docstore.add_documents(nodes)
 
     return len(nodes)
+
+
+def process_pdf(
+    pdf_path: Path,
+    table_name: str | None = None,
+    redis_namespace: str | None = None,
+) -> int:
+    print(f"Processing PDF: {pdf_path}")
+    documents = load_pdf_document(pdf_path)
+    node_count = _store_documents(
+        documents,
+        table_name=table_name,
+        redis_namespace=redis_namespace,
+    )
+    print(f"Ingested {node_count} node(s) for {pdf_path}.")
+    return node_count
+
+
+def run(
+    data_dir: Path,
+    table_name: str | None = None,
+    redis_namespace: str | None = None,
+) -> int:
+    documents = load_documents(data_dir)
+    return _store_documents(
+        documents,
+        table_name=table_name,
+        redis_namespace=redis_namespace,
+    )

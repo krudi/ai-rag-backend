@@ -35,20 +35,19 @@ target-version = "py311"
 
 [lint]
 select = [
-    "E",   # pycodestyle
-    "F",   # pyflakes
-    "W",   # pycodestyle warnings
-    "I",   # import sorting
-    "B",   # bugbear
-    "UP",  # pyupgrade
-    "C4",  # comprehensions
-    "SIM", # simplify
-    "PIE", # misc. quality rules
-    "RUF", # Ruff-specific rules
+    "E",
+    "F",
+    "W",
+    "I",
+    "B",
+    "UP",
+    "C4",
+    "SIM",
+    "PIE",
+    "RUF",
 ]
 ignore = [
-    "E501", # line length is handled pragmatically by formatter/review
-    "SIM117", # nested async context managers are acceptable in db code
+    "E501",
 ]
 
 fixable = ["ALL"]

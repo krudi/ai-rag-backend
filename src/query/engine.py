@@ -1,9 +1,17 @@
+import os
+
 from llama_index.core import Settings, VectorStoreIndex
 from llama_index.core.postprocessor import SentenceTransformerRerank
 from llama_index.core.query_engine import RetrieverQueryEngine
 from llama_index.core.retrievers import QueryFusionRetriever
-from llama_index.core.vector_stores import FilterCondition, FilterOperator, MetadataFilter, MetadataFilters
-from llama_index.llms.ollama import Ollama
+from llama_index.core.retrievers.fusion_retriever import FUSION_MODES
+from llama_index.core.vector_stores import (
+    FilterCondition,
+    FilterOperator,
+    MetadataFilter,
+    MetadataFilters,
+)
+from llama_index.llms.bedrock_converse import BedrockConverse
 from llama_index.retrievers.bm25 import BM25Retriever
 
 from src.ingestion.config import settings
@@ -29,27 +37,35 @@ def build_query_engine(
     metadata_filters: MetadataFilters | None = None
 
     if filters:
-        native_filters: list[MetadataFilter] = []
+        native_filters: list[MetadataFilter | MetadataFilters] = []
         field_map = {
             "file_names": "file_name",
             "file_paths": "file_path",
             "headings": "headings",
         }
         for api_key, metadata_key in field_map.items():
-            values = [str(value).strip() for value in filters.get(api_key, []) if str(value).strip()]
+            values = [
+                str(value).strip() for value in filters.get(api_key, []) if str(value).strip()
+            ]
             if not values:
                 continue
-            operator = FilterOperator.IN if api_key in {"file_names", "file_paths"} else FilterOperator.ANY
+            operator = (
+                FilterOperator.IN if api_key in {"file_names", "file_paths"} else FilterOperator.ANY
+            )
             native_filters.append(MetadataFilter(key=metadata_key, value=values, operator=operator))
         if native_filters:
-            metadata_filters = MetadataFilters(filters=native_filters, condition=FilterCondition.AND)
+            metadata_filters = MetadataFilters(
+                filters=native_filters, condition=FilterCondition.AND
+            )
 
     Settings.embed_model = build_embed_model()
 
-    llm = Ollama(
+    if settings.bedrock_api_key:
+        os.environ["AWS_BEARER_TOKEN_BEDROCK"] = settings.bedrock_api_key
+
+    llm = BedrockConverse(
         model=settings.llm_model,
-        base_url=settings.llm_base_url,
-        request_timeout=settings.llm_request_timeout_seconds,
+        region_name=settings.aws_region,
         system_prompt=SYSTEM_PROMPT,
     )
     Settings.llm = llm
@@ -67,7 +83,7 @@ def build_query_engine(
         [vector_retriever, bm25_retriever],
         similarity_top_k=top_k,
         num_queries=1,
-        mode="relative_score",
+        mode=FUSION_MODES.RELATIVE_SCORE,
         use_async=False,
     )
     reranker = SentenceTransformerRerank(

@@ -1,26 +1,6 @@
 name: ${COMPOSE_PROJECT_NAME:-ai-rag-backend}
 
 services:
-  ollama:
-    image: ollama/ollama:${OLLAMA_VERSION:-latest}
-    container_name: ${COMPOSE_PROJECT_NAME:-ai-rag-backend}-ollama
-    profiles:
-      - core
-    ports:
-      - "${OLLAMA_PORT:-11434}:11434"
-    dns:
-      - 1.1.1.1
-      - 8.8.8.8
-    volumes:
-      - ollama-data:/root/.ollama
-    networks:
-      - internal
-    restart: unless-stopped
-    logging:
-      options:
-        max-size: 10m
-        max-file: "3"
-
   postgres:
     image: pgvector/pgvector:${POSTGRES_VERSION:-pg17-trixie}
     container_name: ${COMPOSE_PROJECT_NAME:-ai-rag-backend}-postgres
@@ -88,7 +68,29 @@ services:
       REDIS_HOST: ${MCP_REDIS_HOST:-redis}
       REDIS_PORT: ${MCP_REDIS_PORT:-6379}
       DATABASE_URL: ${MCP_DATABASE_URL:-postgresql://postgres:postgres@postgres:5432/rag}
-      LLM_BASE_URL: ${MCP_LLM_BASE_URL:-http://ollama:11434}
+    networks:
+      - internal
+    depends_on:
+      - postgres
+      - redis
+    restart: unless-stopped
+    logging:
+      options:
+        max-size: 10m
+        max-file: "3"
+
+  worker:
+    build: .
+    container_name: ${COMPOSE_PROJECT_NAME:-ai-rag-backend}-worker
+    command: python worker.py
+    env_file: .env
+    environment:
+      REDIS_HOST: ${WORKER_REDIS_HOST:-redis}
+      REDIS_PORT: ${WORKER_REDIS_PORT:-6379}
+      DATABASE_URL: ${WORKER_DATABASE_URL:-postgresql://postgres:postgres@postgres:5432/rag}
+      INGEST_DATA_DIR: ${WORKER_INGEST_DATA_DIR:-/app/data}
+    volumes:
+      - ./data:/app/data:ro
     networks:
       - internal
     depends_on:
@@ -101,8 +103,6 @@ services:
         max-file: "3"
 
 volumes:
-  ollama-data:
-    driver: local
   postgres-data:
     driver: local
   redis-data:

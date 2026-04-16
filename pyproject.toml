@@ -10,9 +10,11 @@ authors = [{ name = "Patryk Kudlik" }]
 keywords = [
   "rag",
   "ai",
-  "llm",
+  "vector",
+  "vector-database",
   "vector-search",
   "backend",
+  "embeddings",
   "chatbot"
 ]
 dependencies = [
@@ -26,12 +28,14 @@ dependencies = [
   "llama-index-retrievers-bm25>=0.6.5",
   "llama-index-readers-docling>=0.3.0",
   "llama-index-node-parser-docling>=0.4.0",
-  "llama-index-llms-ollama>=0.5.0",
+  "llama-index-llms-bedrock-converse>=0.6.0",
   "llama-index-embeddings-huggingface>=0.4.0",
   "langid>=1.1.6",
   "mcp[cli]>=1.26.0",
   "psycopg2-binary>=2.9.11",
   "python-dotenv>=1.0.1",
+  "redis>=5.3.1",
+  "rq>=2.7.0",
   "docling>=2.74.0",
   "docling-core[chunking]>=2.65.1",
   "sqlalchemy>=2.0.0",

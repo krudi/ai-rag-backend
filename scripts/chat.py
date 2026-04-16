@@ -4,16 +4,17 @@
 from __future__ import annotations
 
 import argparse
-import time
 import sys
+import time
 from pathlib import Path
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src.ingestion.config import settings
 from src.query.engine import build_query_engine
 
 
-def direct_query(engine, question: str) -> dict:
+def direct_query(engine: Any, question: str) -> dict[str, Any]:
     response = engine.query(question)
     answer = str(response)
     return {
@@ -68,7 +69,7 @@ def main() -> None:
             start = time.perf_counter()
             result = direct_query(direct_engine, question)
             elapsed = time.perf_counter() - start
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             print(f"error> {exc}", file=sys.stderr)
             continue
 
