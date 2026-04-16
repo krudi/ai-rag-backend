@@ -37,7 +37,7 @@ dependencies = [
   "redis>=5.3.1",
   "rq>=2.7.0",
   "docling>=2.74.0",
-  "docling-core[chunking]>=2.65.1",
+  "docling-core[chunking]>=2.73.0",
   "sqlalchemy>=2.0.0",
 ]
 
