@@ -36,7 +36,7 @@ dependencies = [
   "python-dotenv>=1.0.1",
   "redis>=5.3.1",
   "rq>=2.7.0",
-  "docling>=2.74.0",
+  "docling>=2.89.0",
   "docling-core[chunking]>=2.65.1",
   "sqlalchemy>=2.0.0",
 ]
