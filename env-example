@@ -1,0 +1,67 @@
+#
+# App
+#
+APP_NAME="ai-rag-backend"
+APP_ENV="dev"
+APP_VERSION="0.1.0"
+HOST="0.0.0.0"
+PORT=8000
+LOG_LEVEL="INFO"
+CORS_ORIGINS="http://localhost:3000"
+
+# Reranking and retrieval
+RERANK_MODEL="BAAI/bge-reranker-large"
+RERANK_TOP_N=5
+RETRIEVAL_TOP_K=3
+OCR_PROFILE="fast"
+
+# LLM provider (AWS Bedrock)
+BEDROCK_API_KEY=""
+AWS_REGION="eu-central-1"
+
+# Models
+LLM_MODEL="openai.gpt-oss-20b-1:0"
+EMBED_MODEL="BAAI/bge-m3"
+EMBEDDING_DIMENSIONS=1024
+
+# Database helpers
+DATABASE_URL="postgresql://postgres:postgres@localhost:5433/rag"
+PGVECTOR_TABLE_NAME="documents"
+
+# Redis helpers
+REDIS_HOST="localhost"
+REDIS_PORT=6379
+REDIS_DB=0
+REDIS_NAMESPACE="rag"
+
+# Background ingestion
+INGEST_DATA_DIR="./data"
+INGEST_QUEUE_NAME="ingestion"
+INGEST_JOB_TIMEOUT_SECONDS=1800
+INGEST_RESULT_TTL_SECONDS=3600
+INGEST_FAILURE_TTL_SECONDS=86400
+INGEST_RETRY_MAX=3
+
+#
+# Docker compose
+#
+COMPOSE_PROJECT_NAME="ai-rag-backend"
+COMPOSE_PROFILES="core,monitoring"
+COMPOSE_REMOVE_ORPHANS=1
+COMPOSE_PARALLEL_LIMIT=4
+COMPOSE_PROGRESS="plain"
+COMPOSE_MENU=0
+
+POSTGRES_VERSION="pg17-trixie"
+POSTGRES_DB="ai_rag_backend_db"
+POSTGRES_USER="ai_rag_backend"
+POSTGRES_PASSWORD="postgres"
+POSTGRES_PORT=5433
+
+REDIS_PORT_HOST=6379
+
+MCP_REDIS_HOST="redis"
+MCP_REDIS_PORT=6379
+MCP_DATABASE_URL="postgresql://postgres:postgres@postgres:5432/rag"
+
+WORKER_INGEST_DATA_DIR="/app/data"
