@@ -1,0 +1,33 @@
+# Python cache & build artifacts
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Virtual environments
+.venv/
+
+# Local databases & generated data
+data
+
+# Environment files
+*.env
+!.env-*
+
+# OS files
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Compiled artifacts files
+*.com
+*.class
+*.dll
+*.exe
+*.o
+*.so
+
+# Secrets files
+*.der
+*.key
+*.pem

@@ -1,0 +1,42 @@
+name: Report a bug
+title: Summarize the issue briefly.
+description: Please describe any bugs or issues you have encountered.
+labels: [bug]
+assignees: krudi
+body:
+    - type: checkboxes
+      attributes:
+          label: Prerequisites
+          description: Take a couple minutes to help our maintainers work faster.
+          options:
+              - label:
+                    I have read the [contributing
+                    guidelines](https://github.com/krudi/ai-rag-backend/blob/main/.github/CONTRIBUTING.md)
+                required: true
+    - type: textarea
+      id: gh-issue-description
+      attributes:
+          label: Describe the issue
+          description:
+              Provide a summary of the issue and detail the actions that led to it for effective communication and
+              troubleshooting.
+      validations:
+          required: true
+    - type: textarea
+      id: gh-api-request
+      attributes:
+          label: Affected endpoint or flow
+          description: Mention the MCP endpoint, ingestion flow, query flow, payload, or integration that failed if known.
+      validations:
+          required: false
+    - type: dropdown
+      id: gh-environment
+      attributes:
+          label: Environment
+          options:
+              - Local development
+              - Docker
+              - Staging
+              - Production
+      validations:
+          required: true
