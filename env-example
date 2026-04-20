@@ -4,28 +4,28 @@
 APP_NAME="ai-rag-backend"
 APP_ENV="dev"
 APP_VERSION="0.1.0"
-HOST="0.0.0.0"
-PORT=8000
-LOG_LEVEL="INFO"
-CORS_ORIGINS="http://localhost:3000"
+APP_HOST="0.0.0.0"
+APP_PORT=8000
+APP_LOG_LEVEL="INFO"
+APP_CORS_ORIGINS="http://localhost:3000"
 
 # Reranking and retrieval
-RERANK_MODEL="BAAI/bge-reranker-large"
-RERANK_TOP_N=5
+RERANKING_MODEL="BAAI/bge-reranker-large"
+RERANKING_TOP_N=5
 RETRIEVAL_TOP_K=3
-OCR_PROFILE="fast"
+DOCUMENT_OCR_PROFILE="fast"
 
 # LLM provider (AWS Bedrock)
-BEDROCK_API_KEY=""
+AWS_BEARER_TOKEN_BEDROCK=""
 AWS_REGION="eu-central-1"
 
 # Models
-LLM_MODEL="openai.gpt-oss-20b-1:0"
-EMBED_MODEL="BAAI/bge-m3"
+LLM_MODEL="anthropic.claude-haiku-4-5-20251001-v1:0"
+EMBEDDING_MODEL="BAAI/bge-m3"
 EMBEDDING_DIMENSIONS=1024
 
 # Database helpers
-DATABASE_URL="postgresql://postgres:postgres@localhost:5433/rag"
+PGVECTOR_DATABASE_URL="postgresql://postgres:postgres@localhost:5433/rag"
 PGVECTOR_TABLE_NAME="documents"
 
 # Redis helpers
