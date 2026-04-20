@@ -67,7 +67,7 @@ docker compose restart mcp
 
 For larger PDF batches, enqueue ingestion jobs and process them with an RQ worker:
 
-1. Start a local worker: `uv run python worker.py`
+1. Start a local worker: `uv run python -m src.entrypoints.worker`
 2. Enqueue PDFs from `INGEST_DATA_DIR`: `uv run python scripts/enqueue_ingest.py`
 
 With Docker Compose, the `worker` service uses Postgres/Redis container endpoints from `.env`.

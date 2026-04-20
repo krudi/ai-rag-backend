@@ -58,7 +58,7 @@ services:
   mcp:
     build: .
     container_name: ${COMPOSE_PROJECT_NAME:-ai-rag-backend}-mcp
-    command: python mcp_server.py
+    command: python -m src.entrypoints.mcp_server
     ports:
       - "${APP_PORT:-8000}:${APP_PORT:-8000}"
     env_file: .env
@@ -82,7 +82,7 @@ services:
   worker:
     build: .
     container_name: ${COMPOSE_PROJECT_NAME:-ai-rag-backend}-worker
-    command: python worker.py
+    command: python -m src.entrypoints.worker
     env_file: .env
     environment:
       REDIS_HOST: ${WORKER_REDIS_HOST:-redis}

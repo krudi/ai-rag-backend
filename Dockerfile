@@ -27,4 +27,4 @@ COPY --chown=appuser:appuser . .
 EXPOSE 8000
 USER appuser
 
-CMD ["python", "mcp_server.py"]
+CMD ["python", "-m", "src.entrypoints.mcp_server"]

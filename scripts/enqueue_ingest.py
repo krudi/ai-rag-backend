@@ -40,7 +40,7 @@ def main() -> None:
     print(f"\nDone in {elapsed:.1f}s.")
     print(f"Enqueued: {enqueued} PDF job(s)")
     print(f"Skipped already queued: {skipped_existing} PDF job(s)")
-    print("Start workers with: uv run python worker.py")
+    print("Start workers with: uv run python -m src.entrypoints.worker")
 
 
 if __name__ == "__main__":
