@@ -16,6 +16,7 @@ from llama_index.node_parser.docling import DoclingNodeParser
 from llama_index.readers.docling import DoclingReader
 from llama_index.storage.docstore.redis import RedisDocumentStore
 from llama_index.vector_stores.postgres import PGVectorStore
+from redis import Redis
 from sqlalchemy import make_url
 
 from src.ingestion.config import settings
@@ -37,6 +38,27 @@ def build_docstore(namespace: str | None = None) -> RedisDocumentStore:
         port=settings.redis_port,
         namespace=namespace or resolve_docstore_namespace(),
     )
+
+
+def reset_stores(
+    table_name: str | None = None,
+    redis_namespace: str | None = None,
+) -> None:
+    """Clear vector and docstore data before a full directory reingest."""
+    build_vector_store(table_name=table_name).clear()
+
+    namespace = resolve_docstore_namespace(
+        namespace=redis_namespace,
+        table_name=table_name,
+    )
+    redis = Redis(
+        host=settings.redis_host,
+        port=settings.redis_port,
+        db=settings.redis_db,
+    )
+    keys = list(redis.scan_iter(match=f"{namespace}/*"))
+    if keys:
+        redis.delete(*keys)
 
 
 def build_vector_store(table_name: str | None = None) -> PGVectorStore:

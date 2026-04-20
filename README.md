@@ -12,8 +12,9 @@ A modular RAG pipeline designed to transform PDFs and structured data into a pri
 2. `cp env-example .env` - copy the **.env** file
 3. Start infrastructure: `docker compose up -d`
 4. Install dependencies: `uv sync`
-5. Ingest PDFs from `data/`: `uv run python scripts/ingest.py`
-6. Start terminal chat: `uv run python scripts/chat.py`
+5. Add PDFs to `data/`, for example `data/pdfs/example.pdf`
+6. Ingest PDFs from `data/`: `uv run python scripts/ingest.py`
+7. Start terminal chat: `uv run python scripts/chat.py`
 
 ## Architecture
 
@@ -27,7 +28,7 @@ The local stack contains:
 
 ## How it works
 
-Documents are read from `INGEST_DATA_DIR`, parsed, split into chunks, embedded, and stored in Postgres with pgvector. Redis is used for the ingestion queue and retrieval support data.
+Documents are read from `INGEST_DATA_DIR`, parsed with high-quality PDF OCR, split into chunks, embedded, and stored in Postgres with pgvector. Redis is used for the ingestion queue and retrieval support data.
 
 When the frontend asks a question, it calls the backend MCP endpoint. The backend retrieves relevant document chunks, sends the retrieved context to the configured AWS Bedrock model, and returns an answer with source information when available.
 
@@ -38,6 +39,29 @@ search_knowledge(query: str) -> str
 ```
 
 Use this tool for questions that should be answered from the private knowledge base, such as contracts, invoices, financial data, personal records, or any indexed document content.
+
+## Ingestion
+
+Run a normal ingest when you want to add or update PDFs without clearing the existing knowledge base:
+
+```bash
+uv run python scripts/ingest.py
+```
+
+Normal ingestion is non-destructive. If you removed PDFs from `data/`, their old chunks can remain in Postgres/Redis until you explicitly reset the stores.
+
+For a clean rebuild from the current `data/` folder, reset the stores first and then ingest again:
+
+```bash
+uv run python scripts/reset_stores.py
+uv run python scripts/ingest.py
+```
+
+The reset command clears the configured pgvector table and matching Redis docstore namespace. Restart the MCP server after a reset/reingest so it rebuilds its cached query engine:
+
+```bash
+docker compose restart mcp
+```
 
 ## Background ingestion
 
@@ -51,7 +75,7 @@ With Docker Compose, the `worker` service uses Postgres/Redis container endpoint
 ## Frontend integration
 
 - MCP SSE endpoint: `http://localhost:8000/sse`
-- MCP host/port are read from `HOST` and `PORT` env vars
+- MCP host/port are read from `APP_HOST` and `APP_PORT` env vars
 - Frontend should point `RAG_API_BASE_URL` to `http://localhost:8000`
 - Chat requests from frontend can call MCP `tools/call` with `search_knowledge`
 
