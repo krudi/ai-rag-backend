@@ -21,11 +21,21 @@ from sqlalchemy import make_url
 from src.ingestion.config import settings
 
 
+def resolve_docstore_namespace(
+    namespace: str | None = None,
+    table_name: str | None = None,
+) -> str:
+    """Build the Redis docstore namespace for a single vector table."""
+    base_namespace = (namespace or settings.redis_namespace).strip(":")
+    collection = (table_name or settings.table_name).strip(":")
+    return f"{base_namespace}:{collection}"
+
+
 def build_docstore(namespace: str | None = None) -> RedisDocumentStore:
     return RedisDocumentStore.from_host_and_port(
         host=settings.redis_host,
         port=settings.redis_port,
-        namespace=(namespace or settings.redis_namespace),
+        namespace=namespace or resolve_docstore_namespace(),
     )
 
 
@@ -165,7 +175,12 @@ def _store_documents(
         fallback_nodes = fallback_pipeline.run(documents=[document], show_progress=False)
         nodes.extend(fallback_nodes)
 
-    docstore = build_docstore(namespace=redis_namespace)
+    docstore = build_docstore(
+        namespace=resolve_docstore_namespace(
+            namespace=redis_namespace,
+            table_name=table_name,
+        )
+    )
     docstore.add_documents(nodes)
 
     return len(nodes)

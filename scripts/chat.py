@@ -10,7 +10,6 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from src.ingestion.config import settings
 from src.query.engine import build_query_engine
 
 
@@ -43,12 +42,9 @@ def parse_args() -> argparse.Namespace:
 def main() -> None:
     args = parse_args()
     print("Chat mode: direct (no JWT)")
-    namespace = f"{settings.redis_namespace}:{settings.table_name}"
     print("Building query engine...")
     direct_engine = build_query_engine(
         similarity_top_k=args.top_k,
-        table_name=settings.table_name,
-        redis_namespace=namespace,
     )
     print("Ready.")
 

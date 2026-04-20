@@ -15,7 +15,12 @@ from llama_index.llms.bedrock_converse import BedrockConverse
 from llama_index.retrievers.bm25 import BM25Retriever
 
 from src.ingestion.config import settings
-from src.ingestion.pipeline import build_docstore, build_embed_model, build_vector_store
+from src.ingestion.pipeline import (
+    build_docstore,
+    build_embed_model,
+    build_vector_store,
+    resolve_docstore_namespace,
+)
 
 SYSTEM_PROMPT = (
     "You are a helpful assistant. Answer based on the document context provided. "
@@ -75,7 +80,12 @@ def build_query_engine(
 
     vector_retriever = index.as_retriever(similarity_top_k=top_k, filters=metadata_filters)
     bm25_retriever = BM25Retriever.from_defaults(
-        docstore=build_docstore(namespace=redis_namespace),
+        docstore=build_docstore(
+            namespace=resolve_docstore_namespace(
+                namespace=redis_namespace,
+                table_name=table_name,
+            )
+        ),
         similarity_top_k=top_k,
         filters=metadata_filters,
     )
