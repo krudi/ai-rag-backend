@@ -30,7 +30,6 @@ class RAGConfig:
     rerank_model: str
     rerank_top_n: int
     similarity_top_k: int
-    ocr_profile: str
 
 
 def load_settings() -> RAGConfig:
@@ -56,7 +55,6 @@ def load_settings() -> RAGConfig:
         rerank_model=app.rerank_model,
         rerank_top_n=app.rerank_top_n,
         similarity_top_k=app.retrieval_top_k,
-        ocr_profile=app.ocr_profile,
     )
 
 

@@ -57,10 +57,6 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("RERANKING_TOP_N", "RERANK_TOP_N"),
     )
     retrieval_top_k: int = Field(default=10, alias="RETRIEVAL_TOP_K")
-    ocr_profile: str = Field(
-        default="balanced",
-        validation_alias=AliasChoices("DOCUMENT_OCR_PROFILE", "OCR_PROFILE"),
-    )
 
     model_config = SettingsConfigDict(
         env_file=".env",
