@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "project": {
+    "name": "ai-rag-backend",
+    "description": "RAG pipeline API — PDF ingestion, vector search, MCP server",
+    "type": "python-fastapi",
+    "status": "active"
+  },
+  "stack": {
+    "language": "python",
+    "framework": "fastapi",
+    "frameworkVersion": "0.115",
+    "runtime": "python",
+    "pythonVersion": "3.11+",
+    "packageManager": "uv"
+  },
+  "ports": {
+    "api": 8000,
+    "postgres": 5433,
+    "redis": 6379
+  },
+  "commands": {
+    "install": "uv sync",
+    "dev": "uv run uvicorn app.main:app --reload",
+    "test": "uv run pytest",
+    "lint": "uv run ruff check .",
+    "typecheck": "uv run mypy app/",
+    "ingest": "uv run python scripts/ingest.py",
+    "chat": "uv run python scripts/chat.py",
+    "infra:up": "docker compose up -d",
+    "infra:down": "docker compose down",
+    "infra:logs": "docker compose logs -f"
+  },
+  "integrations": {
+    "vectorDb": "pgvector",
+    "queue": "redis",
+    "aiProvider": "aws-bedrock",
+    "llmModel": "anthropic.claude-haiku-4-5-20251001-v1:0",
+    "embeddingModel": "BAAI/bge-m3",
+    "indexing": "llama-index",
+    "frontend": "../ai-rag-frontend"
+  },
+  "docs": {
+    "agentsFile": "AGENTS.md",
+    "claudeFile": "CLAUDE.md",
+    "rules": ".ai/rules/python-fastapi.md",
+    "lessons": ".ai/memory/lessons.md",
+    "workflows": ".ai/workflows/"
+  },
+  "envTemplate": "env-example"
+}
