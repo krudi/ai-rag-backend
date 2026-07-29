@@ -11,11 +11,18 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     """Runtime settings for API + rudi-rag pipeline."""
 
+    app_name: str = Field(default="ai-rag-backend", alias="APP_NAME")
+    app_version: str = Field(default="0.1.0", alias="APP_VERSION")
+    log_level: str = Field(default="INFO", alias="APP_LOG_LEVEL")
     host: str = Field(
         default="0.0.0.0",
         validation_alias=AliasChoices("APP_HOST", "HOST"),
     )
     port: int = Field(default=8000, validation_alias=AliasChoices("APP_PORT", "PORT"))
+    warmup_retriever: bool = Field(default=True, alias="WARMUP_RETRIEVER")
+    rag_jwks_url: str | None = Field(default=None, alias="RAG_JWKS_URL")
+    rag_jwt_issuer: str | None = Field(default=None, alias="RAG_JWT_ISSUER")
+    rag_jwt_audience: str = Field(default="ai-rag-backend", alias="RAG_JWT_AUDIENCE")
     data_dir: Path = Field(default=Path("data"), alias="INGEST_DATA_DIR")
 
     database_url: str | None = Field(
@@ -23,20 +30,17 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("PGVECTOR_DATABASE_URL", "DATABASE_URL"),
     )
     postgres_host: str = Field(default="localhost", alias="POSTGRES_HOST")
-    postgres_port: int = Field(default=5432, alias="POSTGRES_PORT")
-    postgres_db: str = Field(default="rag", alias="POSTGRES_DB")
-    postgres_user: str = Field(default="postgres", alias="POSTGRES_USER")
+    postgres_port: int = Field(default=5433, alias="POSTGRES_PORT")
+    postgres_db: str = Field(default="ai_rag_backend_db", alias="POSTGRES_DB")
+    postgres_user: str = Field(default="ai_rag_backend", alias="POSTGRES_USER")
     postgres_password: str = Field(default="postgres", alias="POSTGRES_PASSWORD")
     collection_name: str = Field(default="documents", alias="PGVECTOR_TABLE_NAME")
 
-    bedrock_api_key: str | None = Field(default=None, alias="AWS_BEARER_TOKEN_BEDROCK")
-    aws_region: str = Field(default="eu-central-1", alias="AWS_REGION")
     embed_model: str = Field(
         default="BAAI/bge-m3",
         validation_alias=AliasChoices("EMBEDDING_MODEL", "EMBED_MODEL"),
     )
     embedding_dimensions: int = Field(default=1024, alias="EMBEDDING_DIMENSIONS")
-    llm_model: str = Field(default="anthropic.claude-haiku-4-5-20251001-v1:0", alias="LLM_MODEL")
 
     redis_host: str = Field(default="localhost", alias="REDIS_HOST")
     redis_port: int = Field(default=6379, alias="REDIS_PORT")
@@ -57,6 +61,8 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("RERANKING_TOP_N", "RERANK_TOP_N"),
     )
     retrieval_top_k: int = Field(default=10, alias="RETRIEVAL_TOP_K")
+    retrieval_min_score: float | None = Field(default=None, alias="RETRIEVAL_MIN_SCORE")
+    max_query_length: int = Field(default=2000, alias="MAX_QUERY_LENGTH", ge=1, le=20000)
 
     model_config = SettingsConfigDict(
         env_file=".env",

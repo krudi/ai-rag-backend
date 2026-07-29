@@ -4,7 +4,10 @@ from typing import Any
 
 from docling.chunking import HybridChunker
 from docling.datamodel.base_models import InputFormat
-from docling.datamodel.pipeline_options import PdfPipelineOptions
+from docling.datamodel.pipeline_options import (
+    PdfPipelineOptions,
+    TesseractCliOcrOptions,
+)
 from docling.document_converter import DocumentConverter, PdfFormatOption
 from docling_core.transforms.chunker.tokenizer.huggingface import HuggingFaceTokenizer
 from llama_index.core import SimpleDirectoryReader
@@ -20,6 +23,7 @@ from redis import Redis
 from sqlalchemy import make_url
 
 from src.ingestion.config import settings
+from src.tenancy import tenant_storage
 
 
 def resolve_docstore_namespace(
@@ -41,16 +45,17 @@ def build_docstore(namespace: str | None = None) -> RedisDocumentStore:
 
 
 def reset_stores(
+    organization_id: str,
     table_name: str | None = None,
     redis_namespace: str | None = None,
 ) -> None:
-    """Clear vector and docstore data before a full directory reingest."""
-    build_vector_store(table_name=table_name).clear()
+    """Clear one organization's vector and docstore data before a full reingest."""
+    storage = tenant_storage(organization_id, settings.table_name, settings.redis_namespace)
+    resolved_table_name = table_name or storage.table_name
+    resolved_redis_namespace = redis_namespace or storage.redis_namespace
+    build_vector_store(table_name=resolved_table_name).clear()
 
-    namespace = resolve_docstore_namespace(
-        namespace=redis_namespace,
-        table_name=table_name,
-    )
+    namespace = resolved_redis_namespace
     redis = Redis(
         host=settings.redis_host,
         port=settings.redis_port,
@@ -83,6 +88,7 @@ def _build_pdf_pipeline_options() -> PdfPipelineOptions:
     """Return high-quality Docling PDF options, prioritizing OCR accuracy over speed."""
     options = PdfPipelineOptions()
     options.do_ocr = True
+    options.ocr_options = TesseractCliOcrOptions(lang=["deu", "eng", "pol"])
     options.force_backend_text = False
     options.images_scale = 2.0
     return options
@@ -163,13 +169,23 @@ def build_fallback_pipeline(vector_store: PGVectorStore) -> IngestionPipeline:
 
 def _store_documents(
     documents: list[Any],
+    organization_id: str,
     table_name: str | None = None,
     redis_namespace: str | None = None,
 ) -> int:
     if not documents:
         return 0
 
-    vector_store = build_vector_store(table_name=table_name)
+    storage = tenant_storage(organization_id, settings.table_name, settings.redis_namespace)
+    resolved_table_name = table_name or storage.table_name
+    resolved_redis_namespace = redis_namespace or storage.redis_namespace
+    for document in documents:
+        document.metadata = {
+            **dict(document.metadata or {}),
+            "organization_id": organization_id,
+        }
+
+    vector_store = build_vector_store(table_name=resolved_table_name)
     pipeline = build_pipeline(vector_store)
     fallback_pipeline = build_fallback_pipeline(vector_store)
 
@@ -185,12 +201,7 @@ def _store_documents(
         fallback_nodes = fallback_pipeline.run(documents=[document], show_progress=False)
         nodes.extend(fallback_nodes)
 
-    docstore = build_docstore(
-        namespace=resolve_docstore_namespace(
-            namespace=redis_namespace,
-            table_name=table_name,
-        )
-    )
+    docstore = build_docstore(namespace=resolved_redis_namespace)
     docstore.add_documents(nodes)
 
     return len(nodes)
@@ -198,6 +209,7 @@ def _store_documents(
 
 def process_pdf(
     pdf_path: Path,
+    organization_id: str,
     table_name: str | None = None,
     redis_namespace: str | None = None,
 ) -> int:
@@ -205,6 +217,7 @@ def process_pdf(
     documents = load_pdf_document(pdf_path)
     node_count = _store_documents(
         documents,
+        organization_id=organization_id,
         table_name=table_name,
         redis_namespace=redis_namespace,
     )
@@ -214,12 +227,14 @@ def process_pdf(
 
 def run(
     data_dir: Path,
+    organization_id: str,
     table_name: str | None = None,
     redis_namespace: str | None = None,
 ) -> int:
     documents = load_documents(data_dir)
     return _store_documents(
         documents,
+        organization_id=organization_id,
         table_name=table_name,
         redis_namespace=redis_namespace,
     )

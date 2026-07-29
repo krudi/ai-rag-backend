@@ -5,7 +5,7 @@ Ingest new PDF documents into the production vector database.
 ## Prerequisites
 
 - SSH access to the production host
-- Production `DATABASE_URL` and `AWS_*` credentials available
+- Production `DATABASE_URL` available
 - Documents uploaded to the production input path
 
 ## Step 1 — Verify services
@@ -48,5 +48,5 @@ Verify the response cites the correct source.
 
 - Ingestion is idempotent for documents with the same source hash — re-running will not duplicate
 - Large PDFs (>100 pages) may take several minutes due to embedding batching
-- If AWS Bedrock rate-limits, the worker will retry automatically via Redis queue
+- Failed ingestion jobs are retried automatically through the Redis queue
 - Check `docker compose logs -f worker` for real-time progress during large ingestion jobs

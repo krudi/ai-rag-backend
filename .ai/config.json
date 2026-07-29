@@ -17,14 +17,16 @@
   "ports": {
     "api": 8000,
     "postgres": 5433,
-    "redis": 6379
+    "adminer": 8084,
+    "redis": 6380,
+    "redisInsight": 5541
   },
   "commands": {
     "install": "uv sync",
-    "dev": "uv run uvicorn app.main:app --reload",
+    "dev": "uv run python -m src.entrypoints.server",
     "test": "uv run pytest",
     "lint": "uv run ruff check .",
-    "typecheck": "uv run mypy app/",
+        "typecheck": "uv run mypy src/ scripts/",
     "ingest": "uv run python scripts/ingest.py",
     "chat": "uv run python scripts/chat.py",
     "infra:up": "docker compose up -d",
@@ -34,8 +36,7 @@
   "integrations": {
     "vectorDb": "pgvector",
     "queue": "redis",
-    "aiProvider": "aws-bedrock",
-    "llmModel": "anthropic.claude-haiku-4-5-20251001-v1:0",
+    "aiProvider": "frontend-owned OpenAI-compatible provider",
     "embeddingModel": "BAAI/bge-m3",
     "indexing": "llama-index",
     "frontend": "../ai-rag-frontend"

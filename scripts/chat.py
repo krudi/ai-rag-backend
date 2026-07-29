@@ -7,29 +7,22 @@ import argparse
 import sys
 import time
 from pathlib import Path
-from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from src.query.engine import build_query_engine
+from src.query.engine import KnowledgeRetriever, build_retriever
 
 
-def direct_query(engine: Any, question: str) -> dict[str, Any]:
-    response = engine.query(question)
-    answer = str(response)
-    return {
-        "answer": answer,
-        "sources": [
-            {
-                "score": float(node_with_score.get_score() or 0.0),
-                "file_name": str(node_with_score.node.metadata.get("file_name") or "unknown"),
-            }
-            for node_with_score in getattr(response, "source_nodes", [])
-        ],
-    }
+def direct_query(retriever: KnowledgeRetriever, question: str) -> dict[str, object]:
+    return retriever.search(question).model_dump()
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Direct terminal chat with backend query engine")
+    parser.add_argument(
+        "--organization-id",
+        required=True,
+        help="Organization whose isolated knowledge base should be queried",
+    )
     parser.add_argument(
         "--top-k",
         type=int,
@@ -41,9 +34,10 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> None:
     args = parse_args()
-    print("Chat mode: direct (no JWT)")
-    print("Building query engine...")
-    direct_engine = build_query_engine(
+    print("Retrieval mode: direct (no LLM, no JWT)")
+    print("Building retriever...")
+    retriever = build_retriever(
+        organization_id=args.organization_id,
         similarity_top_k=args.top_k,
     )
     print("Ready.")
@@ -63,21 +57,26 @@ def main() -> None:
 
         try:
             start = time.perf_counter()
-            result = direct_query(direct_engine, question)
+            result = direct_query(retriever, question)
             elapsed = time.perf_counter() - start
         except Exception as exc:
             print(f"error> {exc}", file=sys.stderr)
             continue
 
-        answer = result.get("answer", "")
-        print(f"bot> {answer}")
-        sources = result.get("sources", [])
-        if sources:
-            print("sources>")
-            for idx, source in enumerate(sources[:5], start=1):
-                file_name = source.get("file_name", "unknown")
-                score = source.get("score", 0)
-                print(f"  {idx}. {file_name} (score={score:.4f})")
+        results = result.get("results", [])
+        if isinstance(results, list) and results:
+            print("results>")
+            for idx, item in enumerate(results[:5], start=1):
+                if not isinstance(item, dict):
+                    continue
+                file_name = item.get("file_name", "unknown")
+                score = float(item.get("score", 0.0))
+                page_number = item.get("page_number")
+                page_suffix = f", page={page_number}" if page_number else ""
+                print(f"  {idx}. {file_name} (score={score:.4f}{page_suffix})")
+                print(f"     {str(item.get('text', ''))[:300]}")
+        else:
+            print("No matching evidence found.")
         print(f"\n[{elapsed:.1f}s]")
 
 

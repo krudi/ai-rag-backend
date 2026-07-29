@@ -12,12 +12,9 @@ from src.config import get_settings
 class RAGConfig:
     data_dir: Path
     database_url: str
-    bedrock_api_key: str | None
-    aws_region: str
     embed_model: str
     embed_dim: int
     table_name: str
-    llm_model: str
     redis_host: str
     redis_port: int
     redis_db: int
@@ -30,6 +27,8 @@ class RAGConfig:
     rerank_model: str
     rerank_top_n: int
     similarity_top_k: int
+    retrieval_min_score: float | None
+    max_query_length: int
 
 
 def load_settings() -> RAGConfig:
@@ -37,12 +36,9 @@ def load_settings() -> RAGConfig:
     return RAGConfig(
         data_dir=app.data_dir,
         database_url=app.postgres_dsn,
-        bedrock_api_key=app.bedrock_api_key,
-        aws_region=app.aws_region,
         embed_model=app.embed_model,
         embed_dim=app.embedding_dimensions,
         table_name=app.collection_name,
-        llm_model=app.llm_model,
         redis_host=app.redis_host,
         redis_port=app.redis_port,
         redis_db=app.redis_db,
@@ -55,6 +51,8 @@ def load_settings() -> RAGConfig:
         rerank_model=app.rerank_model,
         rerank_top_n=app.rerank_top_n,
         similarity_top_k=app.retrieval_top_k,
+        retrieval_min_score=app.retrieval_min_score,
+        max_query_length=app.max_query_length,
     )
 
 

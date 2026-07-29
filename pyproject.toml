@@ -22,16 +22,16 @@ dependencies = [
   "uvicorn[standard]>=0.30.0",
   "pydantic>=2.8.0",
   "pydantic-settings>=2.4.0",
+  "PyJWT[crypto]>=2.10.1",
   "llama-index-core>=0.14.15",
   "llama-index-vector-stores-postgres>=0.4.0",
   "llama-index-storage-docstore-redis>=0.3.0",
   "llama-index-retrievers-bm25>=0.6.5",
   "llama-index-readers-docling>=0.3.0",
   "llama-index-node-parser-docling>=0.4.0",
-  "llama-index-llms-bedrock-converse>=0.6.0",
   "llama-index-embeddings-huggingface>=0.4.0",
   "langid>=1.1.6",
-  "mcp[cli]>=1.26.0",
+  "mcp[cli]>=1.26.0,<2",
   "psycopg2-binary>=2.9.11",
   "python-dotenv>=1.0.1",
   "redis>=5.3.1",
@@ -39,6 +39,8 @@ dependencies = [
   "docling>=2.74.0",
   "docling-core[chunking]>=2.65.1",
   "sqlalchemy>=2.0.0",
+  "torch>=2.10.0",
+  "torchvision>=0.25.0",
 ]
 
 [project.urls]
@@ -47,16 +49,26 @@ Repository = "https://github.com/krudi/ai-rag-backend"
 [tool.uv]
 package = false
 
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu" }]
+torchvision = [{ index = "pytorch-cpu" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
 [dependency-groups]
 dev = [
   "mypy>=1.11.0",
   "pytest>=8.3.0",
   "pytest-asyncio>=0.24.0",
   "ruff>=0.6.0",
+  "types-psycopg2>=2.9.21",
 ]
 
 [tool.mypy]
-python_version = "3.11"
+python_version = "3.12"
 warn_unused_configs = true
 warn_redundant_casts = true
 warn_unused_ignores = true

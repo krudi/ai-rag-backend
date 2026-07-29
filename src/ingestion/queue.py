@@ -27,15 +27,15 @@ def build_queue() -> Queue:
     )
 
 
-def _job_id_for_pdf(pdf_path: Path) -> str:
-    normalized = str(pdf_path.resolve())
+def _job_id_for_pdf(pdf_path: Path, organization_id: str) -> str:
+    normalized = f"{organization_id}:{pdf_path.resolve()}"
     digest = hashlib.sha1(normalized.encode("utf-8")).hexdigest()
     return f"ingest-{digest}"
 
 
-def enqueue_pdf_ingestion(pdf_path: Path) -> bool:
+def enqueue_pdf_ingestion(pdf_path: Path, organization_id: str) -> bool:
     queue = build_queue()
-    job_id = _job_id_for_pdf(pdf_path)
+    job_id = _job_id_for_pdf(pdf_path, organization_id)
 
     existing = queue.fetch_job(job_id)
     if isinstance(existing, Job):
@@ -44,6 +44,7 @@ def enqueue_pdf_ingestion(pdf_path: Path) -> bool:
     queue.enqueue(
         process_pdf_task,
         str(pdf_path.resolve()),
+        organization_id,
         job_id=job_id,
         job_timeout=settings.ingest_job_timeout_seconds,
         result_ttl=settings.ingest_result_ttl_seconds,
@@ -53,13 +54,13 @@ def enqueue_pdf_ingestion(pdf_path: Path) -> bool:
     return True
 
 
-def enqueue_directory(data_dir: Path) -> tuple[int, int]:
+def enqueue_directory(data_dir: Path, organization_id: str) -> tuple[int, int]:
     queue = build_queue()
     prepared_jobs = []
     skipped_existing = 0
 
     for pdf_path in list_pdf_files(data_dir):
-        job_id = _job_id_for_pdf(pdf_path)
+        job_id = _job_id_for_pdf(pdf_path, organization_id)
         existing = queue.fetch_job(job_id)
         if isinstance(existing, Job):
             skipped_existing += 1
@@ -68,7 +69,7 @@ def enqueue_directory(data_dir: Path) -> tuple[int, int]:
         prepared_jobs.append(
             Queue.prepare_data(
                 process_pdf_task,
-                (str(pdf_path.resolve()),),
+                (str(pdf_path.resolve()), organization_id),
                 job_id=job_id,
                 timeout=settings.ingest_job_timeout_seconds,
                 result_ttl=settings.ingest_result_ttl_seconds,

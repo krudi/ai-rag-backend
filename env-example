@@ -2,29 +2,29 @@
 # App
 #
 APP_NAME="ai-rag-backend"
-APP_ENV="dev"
 APP_VERSION="0.1.0"
 APP_HOST="0.0.0.0"
+APP_BIND="127.0.0.1"
 APP_PORT=8000
 APP_LOG_LEVEL="INFO"
-APP_CORS_ORIGINS="http://localhost:3000"
+WARMUP_RETRIEVER=true
+RAG_JWKS_URL="http://localhost:3000/api/auth/jwks"
+RAG_JWT_ISSUER="http://localhost:3000"
+RAG_JWT_AUDIENCE="ai-rag-backend"
 
 # Reranking and retrieval
 RERANKING_MODEL="BAAI/bge-reranker-large"
 RERANKING_TOP_N=5
 RETRIEVAL_TOP_K=3
-
-# LLM provider (AWS Bedrock)
-AWS_BEARER_TOKEN_BEDROCK=""
-AWS_REGION="eu-central-1"
+# RETRIEVAL_MIN_SCORE=0.0
+MAX_QUERY_LENGTH=2000
 
 # Models
-LLM_MODEL="anthropic.claude-haiku-4-5-20251001-v1:0"
 EMBEDDING_MODEL="BAAI/bge-m3"
 EMBEDDING_DIMENSIONS=1024
 
 # Database helpers
-PGVECTOR_DATABASE_URL="postgresql://postgres:postgres@localhost:5433/rag"
+PGVECTOR_DATABASE_URL="postgresql://ai_rag_backend:postgres@localhost:5433/ai_rag_backend_db"
 PGVECTOR_TABLE_NAME="documents"
 
 # Redis helpers
@@ -56,11 +56,28 @@ POSTGRES_DB="ai_rag_backend_db"
 POSTGRES_USER="ai_rag_backend"
 POSTGRES_PASSWORD="postgres"
 POSTGRES_PORT=5433
+POSTGRES_BIND="127.0.0.1"
 
-REDIS_PORT_HOST=6379
+ADMINER_PORT=8084
+ADMINER_BIND="127.0.0.1"
+
+REDIS_PORT_HOST=6380
+REDIS_BIND="127.0.0.1"
+REDIS_INSIGHT_PORT=5541
+REDIS_INSIGHT_BIND="127.0.0.1"
+
+# Local OpenAI-compatible model server (consumed by ai-rag-frontend)
+OLLAMA_VERSION="latest"
+OLLAMA_PORT=11434
+OLLAMA_BIND="127.0.0.1"
+OLLAMA_KEEP_ALIVE="10m"
+OLLAMA_VOLUME_NAME="ollama-data"
 
 MCP_REDIS_HOST="redis"
 MCP_REDIS_PORT=6379
-MCP_DATABASE_URL="postgresql://postgres:postgres@postgres:5432/rag"
+MCP_DATABASE_URL="postgresql://ai_rag_backend:postgres@postgres:5432/ai_rag_backend_db"
 
+WORKER_REDIS_HOST="redis"
+WORKER_REDIS_PORT=6379
+WORKER_DATABASE_URL="postgresql://ai_rag_backend:postgres@postgres:5432/ai_rag_backend_db"
 WORKER_INGEST_DATA_DIR="/app/data"

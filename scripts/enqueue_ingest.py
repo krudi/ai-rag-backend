@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import argparse
 import sys
 import time
 from pathlib import Path
@@ -10,7 +11,16 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Queue PDFs for an organization's knowledge base")
+    parser.add_argument(
+        "--organization-id", required=True, help="Target Better Auth organization ID"
+    )
+    return parser.parse_args()
+
+
 def main() -> None:
+    args = parse_args()
     from src.ingestion.config import settings
     from src.ingestion.queue import enqueue_directory
 
@@ -34,7 +44,7 @@ def main() -> None:
     print()
 
     start = time.perf_counter()
-    enqueued, skipped_existing = enqueue_directory(data_dir)
+    enqueued, skipped_existing = enqueue_directory(data_dir, args.organization_id)
     elapsed = time.perf_counter() - start
 
     print(f"\nDone in {elapsed:.1f}s.")

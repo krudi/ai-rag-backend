@@ -1,29 +1,52 @@
+import asyncio
+import logging
+from threading import Lock
+
 from mcp.server.fastmcp import FastMCP
 
 from src.config import get_settings
-from src.query.engine import RetrieverQueryEngine, build_query_engine
+from src.ingestion.pipeline import build_embed_model
+from src.query.engine import KnowledgeRetriever, build_reranker, build_retriever
+from src.query.models import SearchResponse
+from src.tenancy import get_current_organization_id
 
-_engine: RetrieverQueryEngine | None = None
+logger = logging.getLogger(__name__)
+
+_retrievers: dict[str, KnowledgeRetriever] = {}
+_retriever_lock = Lock()
 _settings = get_settings()
 
 
-def _get_engine() -> RetrieverQueryEngine:
-    """Build the query engine once and reuse (lazy singleton). Avoids rebuild on every SSE connection."""
-    global _engine
-    if _engine is None:
-        print("Building query engine…")
-        _engine = build_query_engine()
-        print("Query engine ready.")
-    return _engine
+def warm_models() -> None:
+    """Load organization-independent ML models during application startup."""
+    build_embed_model()
+    build_reranker()
 
 
-mcp = FastMCP("Knowledge Base Assistant", host=_settings.host, port=_settings.port)
+def warm_retriever(organization_id: str) -> KnowledgeRetriever:
+    """Build and cache an isolated retriever for one organization."""
+    if organization_id not in _retrievers:
+        with _retriever_lock:
+            if organization_id not in _retrievers:
+                logger.info("Building organization-scoped knowledge retriever")
+                _retrievers[organization_id] = build_retriever(organization_id)
+                logger.info("Organization-scoped knowledge retriever ready")
+    return _retrievers[organization_id]
+
+
+mcp = FastMCP(
+    "Knowledge Base Assistant",
+    host=_settings.host,
+    port=_settings.port,
+    stateless_http=True,
+    json_response=True,
+)
 
 
 @mcp.tool()
-def search_knowledge(query: str) -> str:
+async def search_knowledge(query: str) -> SearchResponse:
     """
-    Search the user's private knowledge base.
+    Retrieve ranked evidence from the user's private knowledge base.
 
     This tool must be called for:
     - personal data (e.g. account number, IBAN, salary)
@@ -36,20 +59,17 @@ def search_knowledge(query: str) -> str:
     Always call this tool first.
     """
     try:
-        engine = _get_engine()
-        response = engine.query(query)
-        sources = [
-            node.metadata.get("file_name") or node.metadata.get("file_path", "unknown")
-            for node in getattr(response, "source_nodes", [])
-        ]
-        deduplicated = list(dict.fromkeys(sources))
-        if deduplicated:
-            return f"{response}\n\nSources: {', '.join(deduplicated)}"
-        return f"{response}\n\nSources: (none)"
-    except Exception as e:
-        return f"Error querying knowledge base: {e!s}"
+        organization_id = get_current_organization_id()
+        retriever = await asyncio.to_thread(warm_retriever, organization_id)
+        return await asyncio.to_thread(retriever.search, query)
+    except ValueError:
+        raise
+    except Exception as exc:
+        logger.exception("Knowledge retrieval failed")
+        raise RuntimeError("Knowledge retrieval is temporarily unavailable.") from exc
 
 
 if __name__ == "__main__":
-    print(f"Starting MCP SSE server on {_settings.host}:{_settings.port}")
+    logging.basicConfig(level=logging.INFO)
+    logger.info("Starting legacy MCP SSE server on %s:%s", _settings.host, _settings.port)
     mcp.run(transport="sse")

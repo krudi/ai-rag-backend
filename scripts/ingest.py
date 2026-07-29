@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import argparse
 import sys
 import time
 from pathlib import Path
@@ -10,7 +11,18 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Ingest PDFs into an organization's knowledge base"
+    )
+    parser.add_argument(
+        "--organization-id", required=True, help="Target Better Auth organization ID"
+    )
+    return parser.parse_args()
+
+
 def main() -> None:
+    args = parse_args()
     data_dir = Path(__file__).resolve().parents[1] / "data"
 
     if not data_dir.exists():
@@ -31,7 +43,7 @@ def main() -> None:
     from src.ingestion.pipeline import run
 
     start = time.perf_counter()
-    node_count = run(data_dir)
+    node_count = run(data_dir, organization_id=args.organization_id)
     elapsed = time.perf_counter() - start
     print(f"\nDone in {elapsed:.1f}s - {node_count} node(s) stored.")
 
